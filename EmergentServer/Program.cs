@@ -262,8 +262,7 @@ class Program
         p.Y = ny;
     }
 
-    static bool IsSolid(char c) => c == '▓' || c == '#' ||
-        c == '*' || c == '+' || c == '~';
+    static bool IsSolid(char c) => c == '▓' || c == '#' || c == '+';
 
     // ─────────────────────────────────────────
     //  Mining: now can mine grass
