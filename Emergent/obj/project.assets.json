@@ -300,11 +300,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "/home/pi/Documents/Emergent/Emergent.csproj",
+      "projectUniqueName": "/home/pi/Documents/Game/Emergent/Emergent.csproj",
       "projectName": "Emergent",
-      "projectPath": "/home/pi/Documents/Emergent/Emergent.csproj",
+      "projectPath": "/home/pi/Documents/Game/Emergent/Emergent.csproj",
       "packagesPath": "/home/pi/.nuget/packages/",
-      "outputPath": "/home/pi/Documents/Emergent/obj/",
+      "outputPath": "/home/pi/Documents/Game/Emergent/obj/",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "/home/pi/.nuget/NuGet/NuGet.Config"

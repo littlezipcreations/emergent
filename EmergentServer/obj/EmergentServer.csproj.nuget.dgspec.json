@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "/home/pi/Documents/EmergentServer/EmergentServer.csproj": {}
+    "/home/pi/Documents/Game/EmergentServer/EmergentServer.csproj": {}
   },
   "projects": {
-    "/home/pi/Documents/EmergentServer/EmergentServer.csproj": {
+    "/home/pi/Documents/Game/EmergentServer/EmergentServer.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/home/pi/Documents/EmergentServer/EmergentServer.csproj",
+        "projectUniqueName": "/home/pi/Documents/Game/EmergentServer/EmergentServer.csproj",
         "projectName": "EmergentServer",
-        "projectPath": "/home/pi/Documents/EmergentServer/EmergentServer.csproj",
+        "projectPath": "/home/pi/Documents/Game/EmergentServer/EmergentServer.csproj",
         "packagesPath": "/home/pi/.nuget/packages/",
-        "outputPath": "/home/pi/Documents/EmergentServer/obj/",
+        "outputPath": "/home/pi/Documents/Game/EmergentServer/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "/home/pi/.nuget/NuGet/NuGet.Config"
