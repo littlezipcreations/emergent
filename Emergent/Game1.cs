@@ -18,6 +18,7 @@ enum TileType
     Sand = 4,
     Lava = 5,
     CraftingTable = 6,
+    Grass = 7,
 }
 
 enum ItemType
@@ -172,7 +173,7 @@ public class Game1 : Game
         ItemType.Wood => ('#', new Color(101, 67, 33), "Wood"),
         ItemType.Sand => ('*', new Color(255, 200, 0), "Sand"),
         ItemType.Lava => ('+', new Color(220, 60, 20), "Lava"),
-        ItemType.CraftingTable => ('⊞', new Color(120, 80, 40), "Craft Table"),
+        ItemType.CraftingTable => ('=', new Color(120, 80, 40), "Craft Table"),
         ItemType.Plank => ('▒', new Color(160, 100, 50), "Plank"),
         ItemType.Stick => ('I', new Color(150, 100, 50), "Stick"),
         ItemType.WoodPickaxe => ('T', new Color(180, 120, 60), "Wood Pick"),
@@ -187,7 +188,8 @@ public class Game1 : Game
         TileType.Wood => ('#', new Color(101, 67, 33)),
         TileType.Sand => ('*', new Color(255, 200, 0)),
         TileType.Lava => ('+', new Color(220, 60, 20)),
-        TileType.CraftingTable => ('⊞', new Color(120, 80, 40)),
+        TileType.CraftingTable => ('═', new Color(120, 80, 40)),
+        TileType.Grass => ('.', new Color(60, 160, 60)),
         _ => (' ', Color.White)
     };
 

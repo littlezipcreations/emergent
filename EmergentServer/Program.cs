@@ -14,6 +14,7 @@ enum TileType
     Sand = 4,
     Lava = 5,
     CraftingTable = 6,
+    Grass = 7,
 }
 
 enum ItemType
@@ -125,7 +126,7 @@ class Program
             double rand = r.NextDouble();
             if (rand < 0.1) world[x, y, 4].type = TileType.Wood;
             else if (rand < 0.15) world[x, y, 4].type = TileType.Dirt;
-            else world[x, y, 4].type = TileType.Air;
+            else world[x, y, 4].type = TileType.Grass;
 
             world[x, y, 5].type = TileType.Air;
             world[x, y, 6].type = TileType.Air;
@@ -339,7 +340,7 @@ class Program
 
     static bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
     {
-        TileType.Wood or TileType.Dirt or TileType.Sand => true,
+        TileType.Wood or TileType.Dirt or TileType.Sand or TileType.Grass => true,
         TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
         TileType.Lava => equippedTool == ItemType.StonePickaxe,
         _ => false
