@@ -1,0 +1,14 @@
+/home/pi/Documents/EmergentServer/bin/Debug/net10.0/EmergentServer
+/home/pi/Documents/EmergentServer/bin/Debug/net10.0/EmergentServer.deps.json
+/home/pi/Documents/EmergentServer/bin/Debug/net10.0/EmergentServer.runtimeconfig.json
+/home/pi/Documents/EmergentServer/bin/Debug/net10.0/EmergentServer.dll
+/home/pi/Documents/EmergentServer/bin/Debug/net10.0/EmergentServer.pdb
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.GeneratedMSBuildEditorConfig.editorconfig
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.AssemblyInfoInputs.cache
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.AssemblyInfo.cs
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.csproj.CoreCompileInputs.cache
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.dll
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/refint/EmergentServer.dll
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.pdb
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/EmergentServer.genruntimeconfig.cache
+/home/pi/Documents/EmergentServer/obj/Debug/net10.0/ref/EmergentServer.dll
