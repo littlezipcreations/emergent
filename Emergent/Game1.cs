@@ -9,37 +9,49 @@ using System.Text;
 
 namespace Emergent;
 
-// ────────────────────────────────────────────────────────
-//  Item and inventory system
-// ────────────────────────────────────────────────────────
+enum TileType
+{
+    Air = 0,
+    Dirt = 1,
+    Stone = 2,
+    Wood = 3,
+    Sand = 4,
+    Lava = 5,
+    CraftingTable = 6,
+}
 
 enum ItemType
 {
-    // Placeable blocks (0-4)
-    Dirt = 0,
-    Stone = 1,
-    Wood = 2,
-    Sand = 3,
-    Lava = 4,
+    Dirt = 1,
+    Stone = 2,
+    Wood = 3,
+    Sand = 4,
+    Lava = 5,
+    CraftingTable = 6,
+    Plank = 7,
+    Stick = 8,
+    WoodPickaxe = 9,
+    StonePickaxe = 10,
+}
 
-    // Non-placeable items (5+)
-    Plank = 5,
-    Stick = 6,
-    WoodPickaxe = 7,
-    StonePickaxe = 8,
+struct Tile
+{
+    public TileType type;
+    public byte metadata;
 }
 
 struct InventorySlot
 {
     public ItemType item;
     public int count;
-    public int durability; // max durability for tools, -1 for stackables
+    public int durability;
 }
 
 struct Recipe
 {
-    public ItemType[] inputs;     // 4 items for 2x2 grid
-    public ItemType[] outputs;    // what you get
+    public ItemType[] inputs;
+    public ItemType output;
+    public int outputCount;
 }
 
 public class Game1 : Game
@@ -55,7 +67,7 @@ public class Game1 : Game
     const int H = 2048;
     const int Z = 8;
 
-    char[,,] world = new char[W, H, Z];
+    Tile[,,] world = new Tile[W, H, Z];
     Dictionary<int, (int x, int y, int z)> players = new();
 
     Texture2D font;
@@ -69,59 +81,32 @@ public class Game1 : Game
     Vector2 camera = Vector2.Zero;
     int vw, vh;
 
-    // Facing direction
     int facingX = 1;
     int facingY = 0;
-
-    // ── Layer/Z control ──────────────────────────────────────
     int viewZ = 4;
 
-    // ── Inventory (hotbar + crafting) ────────────────────────
     InventorySlot[] inventory = new InventorySlot[10];
     int selectedSlot = 0;
 
     const int INV_MAX = 64;
     const int TOOL_DURABILITY = 100;
 
-    // ── Crafting UI ──────────────────────────────────────────
     bool showCrafting = false;
-    InventorySlot[] craftingGrid = new InventorySlot[4]; // 2x2
-    InventorySlot craftingOutput = new(); // result preview
+    string craftingError = "";
 
-    // ── Recipes ──────────────────────────────────────────────
-    static readonly Recipe[] Recipes = new[]
+    static readonly Recipe[] BootstrapRecipes = new[]
     {
-        // 4 wood → 4 planks
-        new Recipe
-        {
-            inputs = new[] { ItemType.Wood, ItemType.Wood, ItemType.Wood, ItemType.Wood },
-            outputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Plank }
-        },
-
-        // 4 planks → 4 sticks
-        new Recipe
-        {
-            inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Plank },
-            outputs = new[] { ItemType.Stick, ItemType.Stick, ItemType.Stick, ItemType.Stick }
-        },
-
-        // 3 planks + 2 sticks → wooden pickaxe
-        new Recipe
-        {
-            inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick },
-            outputs = new[] { ItemType.WoodPickaxe }
-        },
-
-        // 3 stone + 2 sticks → stone pickaxe
-        new Recipe
-        {
-            inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick },
-            outputs = new[] { ItemType.StonePickaxe }
-        },
+        new Recipe { inputs = new[] { ItemType.Wood, ItemType.Wood, ItemType.Wood, ItemType.Wood }, output = ItemType.CraftingTable, outputCount = 1 },
     };
 
-    // ── Mining speed (ticks per mine) ────────────────────────
-    // Bare hands = 20 ticks, wood pick = 10, stone = 5
+    static readonly Recipe[] FullRecipes = new[]
+    {
+        new Recipe { inputs = new[] { ItemType.Wood, ItemType.Wood, ItemType.Wood, ItemType.Wood }, output = ItemType.Plank, outputCount = 4 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Plank }, output = ItemType.Stick, outputCount = 4 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodPickaxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StonePickaxe, outputCount = 1 },
+    };
+
     int mineTicksRemaining = 0;
     int mineTargetX = -1, mineTargetY = -1, mineTargetZ = -1;
 
@@ -170,9 +155,8 @@ public class Game1 : Game
         for (int i = 0; i < order.Length; i++)
             glyphLookup[order[i]] = i;
 
-        // Initialize inventory with some starting items
-        inventory[0] = new InventorySlot { item = ItemType.Wood, count = 4 };
-        inventory[1] = new InventorySlot { item = ItemType.Stone, count = 2 };
+        inventory[0] = new InventorySlot { item = ItemType.Wood, count = 8 };
+        inventory[1] = new InventorySlot { item = ItemType.Stone, count = 4 };
     }
 
     void Send(string msg)
@@ -181,10 +165,6 @@ public class Game1 : Game
         stream.Write(data, 0, data.Length);
     }
 
-    // ────────────────────────────────────────────────────────
-    //  Utility: item properties
-    // ────────────────────────────────────────────────────────
-
     (char glyph, Color color, string name) GetItemDisplay(ItemType item) => item switch
     {
         ItemType.Dirt => ('░', new Color(139, 90, 43), "Dirt"),
@@ -192,6 +172,7 @@ public class Game1 : Game
         ItemType.Wood => ('#', new Color(101, 67, 33), "Wood"),
         ItemType.Sand => ('*', new Color(255, 200, 0), "Sand"),
         ItemType.Lava => ('+', new Color(220, 60, 20), "Lava"),
+        ItemType.CraftingTable => ('⊞', new Color(120, 80, 40), "Craft Table"),
         ItemType.Plank => ('▒', new Color(160, 100, 50), "Plank"),
         ItemType.Stick => ('I', new Color(150, 100, 50), "Stick"),
         ItemType.WoodPickaxe => ('T', new Color(180, 120, 60), "Wood Pick"),
@@ -199,138 +180,70 @@ public class Game1 : Game
         _ => ('?', Color.White, "Unknown")
     };
 
+    (char glyph, Color color) GetTileDisplay(TileType tile) => tile switch
+    {
+        TileType.Dirt => ('░', new Color(139, 90, 43)),
+        TileType.Stone => ('▓', new Color(128, 128, 128)),
+        TileType.Wood => ('#', new Color(101, 67, 33)),
+        TileType.Sand => ('*', new Color(255, 200, 0)),
+        TileType.Lava => ('+', new Color(220, 60, 20)),
+        TileType.CraftingTable => ('⊞', new Color(120, 80, 40)),
+        _ => (' ', Color.White)
+    };
+
     bool IsPlaceable(ItemType item) =>
         item == ItemType.Dirt || item == ItemType.Stone || item == ItemType.Wood ||
-        item == ItemType.Sand || item == ItemType.Lava;
+        item == ItemType.Sand || item == ItemType.Lava || item == ItemType.CraftingTable;
 
-    char ItemToChar(ItemType item) => GetItemDisplay(item).glyph;
+    TileType ItemToTile(ItemType item) => (TileType)(int)item;
 
     int GetMineSpeed(ItemType equippedTool) => equippedTool switch
     {
         ItemType.WoodPickaxe => 10,
         ItemType.StonePickaxe => 5,
-        _ => 20  // bare hands
+        _ => 20
     };
 
-    // ─────────────────────────────────────────────────────────
-    //  Crafting logic
-    // ─────────────────────────────────────────────────────────
-
-    void HandleCraftingInput(MouseState m, MouseState prevMouse)
+    bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
     {
-        int slotSize = 48;
-        int pad = 6;
-        int screenW = GraphicsDevice.Viewport.Width;
-        int screenH = GraphicsDevice.Viewport.Height;
-        int panelW = slotSize * 4 + pad * 5 + 40;
-        int panelH = slotSize * 2 + pad * 3 + 120;
-        int px = (screenW - panelW) / 2;
-        int py = (screenH - panelH) / 2;
+        TileType.Wood or TileType.Dirt or TileType.Sand => true,
+        TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
+        TileType.Lava => equippedTool == ItemType.StonePickaxe,
+        _ => false
+    };
 
-        int gridX = px + pad;
-        int gridY = py + pad + 24;
-
-        bool clicked = m.LeftButton == ButtonState.Pressed && prevMouse.LeftButton == ButtonState.Released;
-
-        // Click on crafting grid slots to add items
-        for (int gy = 0; gy < 2; gy++)
-        for (int gx = 0; gx < 2; gx++)
+    void HandleCraftingInput(KeyboardState k, KeyboardState prev)
+    {
+        Keys[] numKeys = { Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9 };
+        for (int i = 0; i < numKeys.Length; i++)
         {
-            int idx = gy * 2 + gx;
-            int sx = gridX + gx * (slotSize + pad);
-            int sy = gridY + gy * (slotSize + pad);
-
-            if (clicked && m.X >= sx && m.X < sx + slotSize && m.Y >= sy && m.Y < sy + slotSize)
+            if (k.IsKeyDown(numKeys[i]) && !prev.IsKeyDown(numKeys[i]))
             {
-                // Move selected item to crafting grid
-                if (inventory[selectedSlot].count > 0)
-                {
-                    craftingGrid[idx] = inventory[selectedSlot];
-                    craftingGrid[idx].count = 1;
-                }
-            }
-        }
-
-        // Check for matching recipes
-        CheckRecipes();
-
-        // Click on output to craft
-        int arrowX = gridX + 2 * (slotSize + pad) + slotSize + 12;
-        int outX = arrowX + 24;
-        int outY = gridY;
-        if (clicked && m.X >= outX && m.X < outX + slotSize && m.Y >= outY && m.Y < outY + slotSize)
-        {
-            if (craftingOutput.count > 0)
-            {
-                // Execute craft
-                for (int i = 0; i < 4; i++)
-                    craftingGrid[i] = new();
-
-                // Add output to inventory
-                int slot = -1;
-                for (int i = 0; i < inventory.Length; i++)
-                {
-                    if (inventory[i].item == craftingOutput.item && inventory[i].count > 0)
+                bool hasTable = false;
+                for (int j = 0; j < 10; j++)
+                    if (inventory[j].item == ItemType.CraftingTable && inventory[j].count > 0)
                     {
-                        slot = i;
+                        hasTable = true;
                         break;
                     }
-                }
-                if (slot < 0)
-                    for (int i = 0; i < inventory.Length; i++)
-                        if (inventory[i].count == 0) { slot = i; break; }
 
-                if (slot >= 0)
+                if (hasTable && i < FullRecipes.Length)
                 {
-                    inventory[slot].item = craftingOutput.item;
-                    inventory[slot].count = Math.Min(INV_MAX, inventory[slot].count + 1);
+                    Send($"CRAFT|{i}");
+                    craftingError = "";
                 }
-
-                craftingOutput = new();
+                else if (!hasTable && i < BootstrapRecipes.Length)
+                {
+                    Send($"CRAFT_BOOTSTRAP|{i}");
+                    craftingError = "";
+                }
+                else
+                {
+                    craftingError = "you cant do that";
+                }
             }
         }
     }
-
-    void CheckRecipes()
-    {
-        craftingOutput = new();
-
-        foreach (var recipe in Recipes)
-        {
-            // Check if recipe matches (in any order for 2x2)
-            List<ItemType> gridItems = new();
-            foreach (var slot in craftingGrid)
-                if (slot.count > 0)
-                    gridItems.Add(slot.item);
-
-            if (gridItems.Count != recipe.inputs.Length) continue;
-
-            // Simple check: all items match
-            var recipeInputs = new List<ItemType>(recipe.inputs);
-            bool matches = true;
-            foreach (var item in gridItems)
-            {
-                if (!recipeInputs.Contains(item))
-                {
-                    matches = false;
-                    break;
-                }
-                recipeInputs.Remove(item);
-            }
-
-            if (matches)
-            {
-                // Output first item from recipe
-                craftingOutput.item = recipe.outputs[0];
-                craftingOutput.count = 1;
-                break;
-            }
-        }
-    }
-
-    // ────────────────────────────────────────────────────────
-    //  Update
-    // ────────────────────────────────────────────────────────
 
     protected override void Update(GameTime gameTime)
     {
@@ -340,52 +253,46 @@ public class Game1 : Game
         var k = Keyboard.GetState();
         var m = Mouse.GetState();
 
-        // --- Movement (WASD) ---
         if (k.IsKeyDown(Keys.W) && !prev.IsKeyDown(Keys.W)) Send("INPUT|0|-1");
         if (k.IsKeyDown(Keys.S) && !prev.IsKeyDown(Keys.S)) Send("INPUT|0|1");
         if (k.IsKeyDown(Keys.A) && !prev.IsKeyDown(Keys.A)) Send("INPUT|-1|0");
         if (k.IsKeyDown(Keys.D) && !prev.IsKeyDown(Keys.D)) Send("INPUT|1|0");
 
-        // --- Facing direction (Arrow keys) ---
         if (k.IsKeyDown(Keys.Up))    { facingX =  0; facingY = -1; }
         if (k.IsKeyDown(Keys.Down))  { facingX =  0; facingY =  1; }
         if (k.IsKeyDown(Keys.Left))  { facingX = -1; facingY =  0; }
         if (k.IsKeyDown(Keys.Right)) { facingX =  1; facingY =  0; }
 
-        // --- Layer scroll (< and >) ---
         if (k.IsKeyDown(Keys.OemComma) && !prev.IsKeyDown(Keys.OemComma))
             viewZ = Math.Max(0, viewZ - 1);
         if (k.IsKeyDown(Keys.OemPeriod) && !prev.IsKeyDown(Keys.OemPeriod))
             viewZ = Math.Min(Z - 1, viewZ + 1);
 
-        // --- Vertical movement (Page Up / Page Down) ---
         if (k.IsKeyDown(Keys.PageUp) && !prev.IsKeyDown(Keys.PageUp))
             Send($"MOVE_Z|1");
         if (k.IsKeyDown(Keys.PageDown) && !prev.IsKeyDown(Keys.PageDown))
             Send($"MOVE_Z|-1");
 
-        // --- Toggle crafting (C) ---
         if (k.IsKeyDown(Keys.C) && !prev.IsKeyDown(Keys.C))
             showCrafting = !showCrafting;
 
-        // --- Crafting interactions ---
         if (showCrafting)
         {
-            HandleCraftingInput(m, prevMouse);
+            HandleCraftingInput(k, prev);
         }
 
-        // --- Hotbar scroll ---
         int scrollDelta = m.ScrollWheelValue - prevMouse.ScrollWheelValue;
         if (scrollDelta > 0) selectedSlot = (selectedSlot - 1 + 10) % 10;
         if (scrollDelta < 0) selectedSlot = (selectedSlot + 1) % 10;
 
-        // --- Number keys 1-9 ---
-        Keys[] numKeys = { Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9 };
-        for (int i = 0; i < numKeys.Length; i++)
-            if (k.IsKeyDown(numKeys[i]) && !prev.IsKeyDown(numKeys[i]))
-                selectedSlot = i;
+        Keys[] numKeys_sel = { Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9 };
+        if (!showCrafting)
+        {
+            for (int i = 0; i < numKeys_sel.Length; i++)
+                if (k.IsKeyDown(numKeys_sel[i]) && !prev.IsKeyDown(numKeys_sel[i]))
+                    selectedSlot = i;
+        }
 
-        // --- Mining / Placing ---
         if (players.TryGetValue(myId, out var myPos))
         {
             int tx = myPos.x + facingX;
@@ -397,19 +304,16 @@ public class Game1 : Game
             bool lmbPrev = prevMouse.LeftButton  == ButtonState.Pressed;
             bool rmbPrev = prevMouse.RightButton == ButtonState.Pressed;
 
-            // Left click = PLACE
             if (lmb && !lmbPrev)
             {
-                if (inventory[selectedSlot].count > 0 &&
-                    IsPlaceable(inventory[selectedSlot].item))
+                if (inventory[selectedSlot].count > 0 && IsPlaceable(inventory[selectedSlot].item))
                 {
-                    char tileChar = ItemToChar(inventory[selectedSlot].item);
-                    Send($"PLACE|{tx}|{ty}|{tz}|{tileChar}");
+                    TileType tileType = ItemToTile(inventory[selectedSlot].item);
+                    Send($"PLACE|{tx}|{ty}|{tz}|{(int)tileType}");
                     inventory[selectedSlot].count--;
                 }
             }
 
-            // Right click = START MINING (hold to continue)
             if (rmb && !rmbPrev)
             {
                 mineTargetX = tx;
@@ -420,11 +324,9 @@ public class Game1 : Game
             }
             else if (rmb && (tx != mineTargetX || ty != mineTargetY || tz != mineTargetZ))
             {
-                // Target moved, reset
                 mineTicksRemaining = 0;
             }
 
-            // Tick down mining
             if (rmb && mineTicksRemaining > 0)
             {
                 mineTicksRemaining--;
@@ -479,18 +381,18 @@ public class Game1 : Game
 
         if (line.StartsWith("TILE|"))
         {
-            int i1 = line.IndexOf('|', 5);
-            int i2 = line.IndexOf('|', i1 + 1);
-            int i3 = line.IndexOf('|', i2 + 1);
-            if (i3 < 0 || i3 + 1 >= line.Length) return;
-
-            int x = int.Parse(line.AsSpan(5,    i1 - 5));
-            int y = int.Parse(line.AsSpan(i1+1, i2 - i1 - 1));
-            int z = int.Parse(line.AsSpan(i2+1, i3 - i2 - 1));
-            char c = line[i3 + 1];
+            var p = line.Split('|');
+            if (p.Length < 5) return;
+            if (!int.TryParse(p[1], out int x)) return;
+            if (!int.TryParse(p[2], out int y)) return;
+            if (!int.TryParse(p[3], out int z)) return;
+            if (!int.TryParse(p[4], out int tileTypeInt)) return;
 
             if (x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < Z)
-                world[x, y, z] = c;
+            {
+                world[x, y, z].type = (TileType)tileTypeInt;
+                world[x, y, z].metadata = 0;
+            }
             return;
         }
 
@@ -510,42 +412,29 @@ public class Game1 : Game
         if (line.StartsWith("GIVE|"))
         {
             var p = line.Split('|');
-            if (p.Length < 3) return;
-            char tile  = p[1][0];
+            if (p.Length < 4) return;
+            ItemType itemType = (ItemType)int.Parse(p[1]);
             int  count = int.Parse(p[2]);
+            int durability = int.Parse(p[3]);
 
-            // Find which item this char represents
-            ItemType? itemType = null;
-            foreach (ItemType it in Enum.GetValues(typeof(ItemType)))
+            int slot = -1;
+            for (int i = 0; i < 10; i++)
             {
-                if (ItemToChar(it) == tile)
+                if (inventory[i].item == itemType && inventory[i].count > 0)
                 {
-                    itemType = it;
+                    slot = i;
                     break;
                 }
             }
+            if (slot < 0)
+                for (int i = 0; i < 10; i++)
+                    if (inventory[i].count == 0) { slot = i; break; }
 
-            if (itemType.HasValue)
+            if (slot >= 0)
             {
-                // Find empty or matching slot
-                int slot = -1;
-                for (int i = 0; i < inventory.Length; i++)
-                {
-                    if (inventory[i].item == itemType.Value && inventory[i].count > 0)
-                    {
-                        slot = i;
-                        break;
-                    }
-                }
-                if (slot < 0)
-                    for (int i = 0; i < inventory.Length; i++)
-                        if (inventory[i].count == 0) { slot = i; break; }
-
-                if (slot >= 0)
-                {
-                    inventory[slot].item = itemType.Value;
-                    inventory[slot].count = Math.Min(INV_MAX, inventory[slot].count + count);
-                }
+                inventory[slot].item = itemType;
+                inventory[slot].count = Math.Min(INV_MAX, inventory[slot].count + count);
+                inventory[slot].durability = durability;
             }
             return;
         }
@@ -556,11 +445,12 @@ public class Game1 : Game
             if (p.Length < 2) return;
             players.Remove(int.Parse(p[1]));
         }
-    }
 
-    // ────────────────────────────────────────────────────────
-    //  Draw
-    // ────────────────────────────────────────────────────────
+        if (line.StartsWith("CRAFT_FAIL|"))
+        {
+            craftingError = line["CRAFT_FAIL|".Length..];
+        }
+    }
 
     protected override void Draw(GameTime gameTime)
     {
@@ -570,7 +460,6 @@ public class Game1 : Game
         int camWX = (int)camera.X - vw / 2;
         int camWY = (int)camera.Y - vh / 2;
 
-        // --- World tiles at current viewZ ---
         for (int sy = 0; sy < vh; sy++)
         for (int sx = 0; sx < vw; sx++)
         {
@@ -578,13 +467,13 @@ public class Game1 : Game
             int wy = camWY + sy;
             if (wx < 0 || wy < 0 || wx >= W || wy >= H) continue;
 
-            char c = world[wx, wy, viewZ];
-            if (c == ' ' || c == '\0') continue;
+            Tile tile = world[wx, wy, viewZ];
+            if (tile.type == TileType.Air) continue;
 
-            DrawGlyphPx(c, sx * 16, sy * 16, TileColor(c));
+            var (glyph, color) = GetTileDisplay(tile.type);
+            DrawGlyphPx(glyph, sx * 16, sy * 16, color);
         }
 
-        // --- Players ---
         foreach (var (id, p) in players)
         {
             if (p.z != viewZ) continue;
@@ -595,7 +484,6 @@ public class Game1 : Game
             DrawGlyphPx('☺', sx * 16, sy * 16, col);
         }
 
-        // --- Facing indicator ---
         if (players.TryGetValue(myId, out var me))
         {
             int tsx = me.x + facingX - camWX;
@@ -604,10 +492,8 @@ public class Game1 : Game
                 DrawGlyphPx('□', tsx * 16, tsy * 16, new Color(255, 255, 255, 200));
         }
 
-        // --- Layer indicator ---
         DrawString($"{me.x},{me.y},{viewZ}", 10, 10, new Color(150, 150, 150));
 
-        // --- Mining progress bar ---
         if (mineTicksRemaining > 0 && players.TryGetValue(myId, out var mp))
         {
             int tsx = mp.x + facingX - camWX;
@@ -622,26 +508,12 @@ public class Game1 : Game
             }
         }
 
-        // --- UI ---
         DrawHotbar();
         if (showCrafting) DrawCraftingUI();
 
         spriteBatch.End();
         base.Draw(gameTime);
     }
-
-    Color TileColor(char c) => c switch
-    {
-        '░' => new Color(139, 90,  43),
-        '▒' => new Color(100, 70,  30),
-        '▓' => new Color(128, 128, 128),
-        '.' => new Color(60,  160,  60),
-        '#' => new Color(101,  67,  33),
-        '~' => new Color(64,  164, 223),
-        '*' => new Color(255, 200,   0),
-        '+' => new Color(220,  60,  20),
-        _   => Color.White
-    };
 
     void DrawHotbar()
     {
@@ -692,10 +564,8 @@ public class Game1 : Game
 
     void DrawCraftingUI()
     {
-        int slotSize = 48;
-        int pad      = 6;
-        int panelW   = slotSize * 4 + pad * 5 + 40;
-        int panelH   = slotSize * 2 + pad * 3 + 120;
+        int panelW   = 320;
+        int panelH   = 280;
 
         int screenW  = GraphicsDevice.Viewport.Width;
         int screenH  = GraphicsDevice.Viewport.Height;
@@ -705,74 +575,74 @@ public class Game1 : Game
         DrawRect(px, py, panelW, panelH, new Color(20, 20, 20, 220));
         DrawRectOutline(px, py, panelW, panelH, new Color(180, 180, 180));
 
-        DrawString("CRAFTING (C to close)", px + pad, py + pad, new Color(220, 180, 80));
+        DrawString("CRAFTING (C to close)", px + 8, py + 8, new Color(220, 180, 80));
 
-        int gridX = px + pad;
-        int gridY = py + pad + 24;
+        int listY = py + 32;
 
-        // 2x2 crafting grid
-        for (int gy = 0; gy < 2; gy++)
-        for (int gx = 0; gx < 2; gx++)
-        {
-            int idx = gy * 2 + gx;
-            int sx = gridX + gx * (slotSize + pad);
-            int sy = gridY + gy * (slotSize + pad);
-
-            DrawRect(sx, sy, slotSize, slotSize, new Color(255,255,255,30));
-            DrawRectOutline(sx, sy, slotSize, slotSize, new Color(120,120,120));
-
-            var slot = craftingGrid[idx];
-            if (slot.count > 0)
+        bool hasTable = false;
+        for (int i = 0; i < 10; i++)
+            if (inventory[i].item == ItemType.CraftingTable && inventory[i].count > 0)
             {
-                var (glyph, col, _) = GetItemDisplay(slot.item);
-                DrawGlyphPx(glyph, sx + (slotSize - 16) / 2, sy + (slotSize - 16) / 2, col);
-                DrawString(slot.count.ToString(), sx + 2, sy + 2, Color.White);
+                hasTable = true;
+                break;
+            }
+
+        if (!hasTable)
+        {
+            DrawString("BOOTSTRAP (no table needed):", px + 8, listY, new Color(100, 200, 100));
+            listY += 18;
+            for (int ri = 0; ri < BootstrapRecipes.Length; ri++)
+            {
+                var recipe = BootstrapRecipes[ri];
+                string recipeStr = $"{ri + 1}:  ";
+                var inputCounts = new Dictionary<ItemType, int>();
+                foreach (var inp in recipe.inputs)
+                    inputCounts[inp] = inputCounts.ContainsKey(inp) ? inputCounts[inp] + 1 : 1;
+                bool first = true;
+                foreach (var (item, cnt) in inputCounts)
+                {
+                    if (!first) recipeStr += " + ";
+                    if (cnt > 1) recipeStr += cnt.ToString();
+                    recipeStr += item.ToString()[0];
+                    first = false;
+                }
+                recipeStr += " → ";
+                if (recipe.outputCount > 1) recipeStr += recipe.outputCount.ToString();
+                recipeStr += recipe.output.ToString()[0];
+                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150));
+                listY += 14;
+            }
+        }
+        else
+        {
+            DrawString("RECIPES:", px + 8, listY, new Color(200, 200, 100));
+            listY += 18;
+            for (int ri = 0; ri < FullRecipes.Length && ri < 9; ri++)
+            {
+                var recipe = FullRecipes[ri];
+                string recipeStr = $"{ri + 1}:  ";
+                var inputCounts = new Dictionary<ItemType, int>();
+                foreach (var inp in recipe.inputs)
+                    inputCounts[inp] = inputCounts.ContainsKey(inp) ? inputCounts[inp] + 1 : 1;
+                bool first = true;
+                foreach (var (item, cnt) in inputCounts)
+                {
+                    if (!first) recipeStr += " + ";
+                    if (cnt > 1) recipeStr += cnt.ToString();
+                    recipeStr += item.ToString()[0];
+                    first = false;
+                }
+                recipeStr += " → ";
+                if (recipe.outputCount > 1) recipeStr += recipe.outputCount.ToString();
+                recipeStr += recipe.output.ToString()[0];
+                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150));
+                listY += 14;
             }
         }
 
-        // Arrow "→"
-        int arrowX = gridX + 2 * (slotSize + pad) + slotSize + 12;
-        int arrowY = gridY + slotSize / 2;
-        DrawGlyphPx('→', arrowX, arrowY, Color.White);
-
-        // Output slot
-        int outX = arrowX + 24;
-        int outY = gridY;
-        DrawRect(outX, outY, slotSize, slotSize, new Color(255,255,100,50));
-        DrawRectOutline(outX, outY, slotSize, slotSize, new Color(200,200,0));
-
-        if (craftingOutput.count > 0)
+        if (!string.IsNullOrEmpty(craftingError))
         {
-            var (glyph, col, _) = GetItemDisplay(craftingOutput.item);
-            DrawGlyphPx(glyph, outX + (slotSize - 16) / 2, outY + (slotSize - 16) / 2, col);
-            DrawString(craftingOutput.count.ToString(), outX + 2, outY + 2, Color.White);
-        }
-
-        // Recipe list
-        int listY = gridY + slotSize + pad + 20;
-        DrawString("RECIPES:", px + pad, listY, new Color(200, 200, 100));
-        listY += 16;
-
-        for (int ri = 0; ri < Recipes.Length; ri++)
-        {
-            var recipe = Recipes[ri];
-            string recipeStr = "  ";
-            for (int i = 0; i < recipe.inputs.Length; i++)
-            {
-                if (recipe.inputs[i] == ItemType.Wood && i == 0) recipeStr += "4x";
-                recipeStr += recipe.inputs[i].ToString()[0];
-                if (i < recipe.inputs.Length - 1) recipeStr += "+";
-            }
-            recipeStr += " → ";
-            for (int i = 0; i < recipe.outputs.Length; i++)
-            {
-                if (recipe.outputs[i] == ItemType.Stick && i == 0) recipeStr += "4x";
-                recipeStr += recipe.outputs[i].ToString()[0];
-                if (i < recipe.outputs.Length - 1) recipeStr += "+";
-            }
-
-            DrawString(recipeStr, px + pad, listY, new Color(150, 150, 150));
-            listY += 12;
+            DrawString(craftingError, px + 8, py + panelH - 24, Color.Red);
         }
     }
 

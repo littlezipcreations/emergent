@@ -5,6 +5,51 @@ using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
+enum TileType
+{
+    Air = 0,
+    Dirt = 1,
+    Stone = 2,
+    Wood = 3,
+    Sand = 4,
+    Lava = 5,
+    CraftingTable = 6,
+}
+
+enum ItemType
+{
+    Dirt = 1,
+    Stone = 2,
+    Wood = 3,
+    Sand = 4,
+    Lava = 5,
+    CraftingTable = 6,
+    Plank = 7,
+    Stick = 8,
+    WoodPickaxe = 9,
+    StonePickaxe = 10,
+}
+
+struct Tile
+{
+    public TileType type;
+    public byte metadata;
+}
+
+struct InventorySlot
+{
+    public ItemType item;
+    public int count;
+    public int durability;
+}
+
+struct Recipe
+{
+    public ItemType[] inputs;
+    public ItemType output;
+    public int outputCount;
+}
+
 class Player
 {
     public int Id;
@@ -13,6 +58,7 @@ class Player
     public int X, Y, Z;
     public bool Disconnected;
     public HashSet<(int, int)> LoadedChunks = new();
+    public InventorySlot[] Inventory = new InventorySlot[10];
 }
 
 class Program
@@ -21,14 +67,28 @@ class Program
     const int H     = 2048;
     const int ZL    = 8;
     const int CHUNK = 16;
+    const int TOOL_DURABILITY = 100;
+    const int INV_MAX = 64;
 
-    static char[,,] world = new char[W, H, ZL];
+    static Tile[,,] world = new Tile[W, H, ZL];
 
     static List<Player> players = new();
     static int nextId = 0;
     static object lockObj = new();
 
-    // ─────────────────────────────────────────
+    static readonly Recipe[] BootstrapRecipes = new[]
+    {
+        new Recipe { inputs = new[] { ItemType.Wood, ItemType.Wood, ItemType.Wood, ItemType.Wood }, output = ItemType.CraftingTable, outputCount = 1 },
+    };
+
+    static readonly Recipe[] FullRecipes = new[]
+    {
+        new Recipe { inputs = new[] { ItemType.Wood, ItemType.Wood, ItemType.Wood, ItemType.Wood }, output = ItemType.Plank, outputCount = 4 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Plank }, output = ItemType.Stick, outputCount = 4 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodPickaxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StonePickaxe, outputCount = 1 },
+    };
+
     static void Main()
     {
         Console.WriteLine("Generating world...");
@@ -50,41 +110,29 @@ class Program
         }
     }
 
-    // ─────────────────────────────────────────
-    //  World generation: flat with layers
-    // ─────────────────────────────────────────
     static void GenerateWorld()
     {
         var r = new Random(1);
 
-        // Layer structure:
-        // Z=0-2: air
-        // Z=3: stone (dense)
-        // Z=4: surface (grass + dirt)
-        // Z=5-7: air above
-
         for (int x = 0; x < W; x++)
         for (int y = 0; y < H; y++)
         {
-            world[x, y, 0] = '▓';
-            world[x, y, 1] = '▓';
-            world[x, y, 2] = '▓';
+            world[x, y, 0].type = TileType.Stone;
+            world[x, y, 1].type = TileType.Stone;
+            world[x, y, 2].type = TileType.Stone;
+            world[x, y, 3].type = TileType.Stone;
+            
+            double rand = r.NextDouble();
+            if (rand < 0.1) world[x, y, 4].type = TileType.Wood;
+            else if (rand < 0.15) world[x, y, 4].type = TileType.Dirt;
+            else world[x, y, 4].type = TileType.Air;
 
-            // Stone layer (deep)
-            world[x, y, 3] = '▓';
-
-            // Surface layer
-            world[x, y, 4] = r.NextDouble() < 0.1 ? '#' : r.NextDouble() < 0.05 ? '░' : '.';
-
-            // Upper air
-            world[x, y, 5] = ' ';
-            world[x, y, 6] = ' ';
-            world[x, y, 7] = ' ';
+            world[x, y, 5].type = TileType.Air;
+            world[x, y, 6].type = TileType.Air;
+            world[x, y, 7].type = TileType.Air;
         }
 
-        // ── Carve rivers ──────────────────────────────────────
-        int riverCount = 12;
-
+        int riverCount = 6;
         for (int ri = 0; ri < riverCount; ri++)
         {
             int edge = r.Next(4);
@@ -102,26 +150,23 @@ class Program
             int maxSteps = W + H;
             for (int step = 0; step < maxSteps; step++)
             {
-                // Paint river at surface layer
                 for (int ox = -1; ox <= 1; ox++)
                 for (int oy = -1; oy <= 1; oy++)
                 {
                     if (ox != 0 && oy != 0) continue;
                     int tx = rx + ox, ty = ry + oy;
                     if (tx >= 0 && ty >= 0 && tx < W && ty < H)
-                        world[tx, ty, 4] = '~';
+                        world[tx, ty, 4].type = TileType.Air;
                 }
 
-                // Sand banks
                 for (int ox = -2; ox <= 2; ox++)
                 for (int oy = -2; oy <= 2; oy++)
                 {
                     if (Math.Abs(ox) != 2 && Math.Abs(oy) != 2) continue;
                     if (ox != 0 && oy != 0) continue;
                     int tx = rx + ox, ty = ry + oy;
-                    if (tx >= 0 && ty >= 0 && tx < W && ty < H &&
-                        world[tx, ty, 4] != '~')
-                        world[tx, ty, 4] = '*';
+                    if (tx >= 0 && ty >= 0 && tx < W && ty < H && world[tx, ty, 4].type != TileType.Air)
+                        world[tx, ty, 4].type = TileType.Sand;
                 }
 
                 rx += (int)Math.Round(Math.Cos(heading));
@@ -132,7 +177,6 @@ class Program
         }
     }
 
-    // ─────────────────────────────────────────
     static void Accept(TcpListener server)
     {
         if (!server.Pending()) return;
@@ -150,6 +194,9 @@ class Program
             Z      = 4
         };
 
+        p.Inventory[0] = new InventorySlot { item = ItemType.Wood, count = 8, durability = -1 };
+        p.Inventory[1] = new InventorySlot { item = ItemType.Stone, count = 4, durability = -1 };
+
         lock (lockObj) players.Add(p);
 
         Send(p.Stream, $"WELCOME|{p.Id}\n");
@@ -157,7 +204,6 @@ class Program
         Console.WriteLine($"Client {p.Id} connected at ({p.X},{p.Y},{p.Z})");
     }
 
-    // ─────────────────────────────────────────
     static void SendWorld(Player p)
     {
         var sb = new StringBuilder();
@@ -166,7 +212,6 @@ class Program
         int cx = p.X / CHUNK;
         int cy = p.Y / CHUNK;
 
-        // Send all layers for chunks
         for (int dx = -2; dx <= 2; dx++)
         for (int dy = -2; dy <= 2; dy++)
             AppendChunk(sb, cx + dx, cy + dy, ref p.LoadedChunks);
@@ -175,8 +220,7 @@ class Program
         Send(p.Stream, sb.ToString());
     }
 
-    static void AppendChunk(StringBuilder sb, int cx, int cy,
-                            ref HashSet<(int,int)> loaded)
+    static void AppendChunk(StringBuilder sb, int cx, int cy, ref HashSet<(int,int)> loaded)
     {
         loaded.Add((cx, cy));
         sb.AppendLine($"CHUNK|{cx}|{cy}");
@@ -184,7 +228,6 @@ class Program
         int ox = cx * CHUNK;
         int oy = cy * CHUNK;
 
-        // Send all Z layers for this chunk
         for (int z = 0; z < ZL; z++)
         {
             for (int lx = 0; lx < CHUNK; lx++)
@@ -193,16 +236,15 @@ class Program
                 int wx = ox + lx;
                 int wy = oy + ly;
                 if (wx < 0 || wy < 0 || wx >= W || wy >= H) continue;
-                char c = world[wx, wy, z];
-                if (c != ' ' && c != '\0')
-                    sb.AppendLine($"TILE|{wx}|{wy}|{z}|{c}");
+                Tile tile = world[wx, wy, z];
+                if (tile.type != TileType.Air)
+                    sb.AppendLine($"TILE|{wx}|{wy}|{z}|{(int)tile.type}");
             }
         }
 
         sb.AppendLine("END_CHUNK");
     }
 
-    // ─────────────────────────────────────────
     static Dictionary<int, string> readBuffers = new();
 
     static void ReadInputs()
@@ -229,10 +271,12 @@ class Program
                     string line = leftover[..nl];
                     leftover    = leftover[(nl + 1)..];
 
-                    if (line.StartsWith("INPUT|"))      HandleMove(p, line);
-                    else if (line.StartsWith("MINE|"))   HandleMine(p, line);
-                    else if (line.StartsWith("PLACE|"))  HandlePlace(p, line);
-                    else if (line.StartsWith("MOVE_Z|")) HandleMoveZ(p, line);
+                    if (line.StartsWith("INPUT|"))         HandleMove(p, line);
+                    else if (line.StartsWith("MINE|"))      HandleMine(p, line);
+                    else if (line.StartsWith("PLACE|"))     HandlePlace(p, line);
+                    else if (line.StartsWith("MOVE_Z|"))    HandleMoveZ(p, line);
+                    else if (line.StartsWith("CRAFT|"))     HandleCraft(p, line);
+                    else if (line.StartsWith("CRAFT_BOOTSTRAP|")) HandleCraftBootstrap(p, line);
                 }
 
                 readBuffers[p.Id] = leftover;
@@ -241,9 +285,6 @@ class Program
         }
     }
 
-    // ─────────────────────────────────────────
-    //  Movement: check collision at current Z
-    // ─────────────────────────────────────────
     static void HandleMove(Player p, string line)
     {
         var parts = line.Split('|');
@@ -254,19 +295,15 @@ class Program
         int nx = Math.Clamp(p.X + dx, 0, W - 1);
         int ny = Math.Clamp(p.Y + dy, 0, H - 1);
 
-        // Check collision at player's current Z
-        char t = world[nx, ny, p.Z];
-        if (IsSolid(t)) return;
+        Tile t = world[nx, ny, p.Z];
+        if (IsSolid(t.type)) return;
 
         p.X = nx;
         p.Y = ny;
     }
 
-    static bool IsSolid(char c) => c == '▓' || c == '#' || c == '+';
+    static bool IsSolid(TileType type) => type == TileType.Stone || type == TileType.Wood || type == TileType.Lava;
 
-    // ─────────────────────────────────────────
-    //  Mining: now can mine grass
-    // ─────────────────────────────────────────
     static void HandleMine(Player p, string line)
     {
         var parts = line.Split('|');
@@ -276,23 +313,40 @@ class Program
         if (!int.TryParse(parts[3], out int z)) return;
         if (!InBounds(x, y, z)) return;
 
-        char current = world[x, y, z];
-        // Can't mine air or water
-        if (current == ' ' || current == '\0' || current == '~')
+        Tile current = world[x, y, z];
+        if (current.type == TileType.Air)
             return;
 
-        world[x, y, z] = ' '; // Empty air
-        BroadcastTile(x, y, z, ' ');
+        ItemType equippedTool = p.Inventory[selectedSlot(p)].count > 0 ? p.Inventory[selectedSlot(p)].item : ItemType.Dirt;
+        if (!CanMineTile(current.type, equippedTool))
+            return;
 
-        // Award item
-        Send(p.Stream, $"GIVE|{current}|1\n");
+        world[x, y, z].type = TileType.Air;
+        BroadcastTile(x, y, z, (int)TileType.Air);
 
-        Console.WriteLine($"Player {p.Id} mined '{current}' at ({x},{y},{z})");
+        ItemType mined = TileToItem(current.type);
+        GiveItem(p, mined, 1, -1);
+
+        Console.WriteLine($"Player {p.Id} mined {current.type} at ({x},{y},{z})");
     }
 
-    // ─────────────────────────────────────────
-    //  Placing
-    // ─────────────────────────────────────────
+    static int selectedSlot(Player p)
+    {
+        for (int i = 0; i < 10; i++)
+            if (p.Inventory[i].count > 0) return i;
+        return 0;
+    }
+
+    static bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
+    {
+        TileType.Wood or TileType.Dirt or TileType.Sand => true,
+        TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
+        TileType.Lava => equippedTool == ItemType.StonePickaxe,
+        _ => false
+    };
+
+    static ItemType TileToItem(TileType tile) => (ItemType)(int)tile;
+
     static void HandlePlace(Player p, string line)
     {
         var parts = line.Split('|');
@@ -300,27 +354,23 @@ class Program
         if (!int.TryParse(parts[1], out int x)) return;
         if (!int.TryParse(parts[2], out int y)) return;
         if (!int.TryParse(parts[3], out int z)) return;
-        if (string.IsNullOrEmpty(parts[4])) return;
+        if (!int.TryParse(parts[4], out int tileInt)) return;
 
-        char tile = parts[4][0];
+        TileType tileType = (TileType)tileInt;
         if (!InBounds(x, y, z)) return;
 
-        char current = world[x, y, z];
-        if (current != ' ' && current != '.' && current != '\0') return;
+        Tile current = world[x, y, z];
+        if (current.type != TileType.Air) return;
 
-        // Don't place under another player
         foreach (var other in players)
             if (other.X == x && other.Y == y && other.Z == z) return;
 
-        world[x, y, z] = tile;
-        BroadcastTile(x, y, z, tile);
+        world[x, y, z].type = tileType;
+        BroadcastTile(x, y, z, tileInt);
 
-        Console.WriteLine($"Player {p.Id} placed '{tile}' at ({x},{y},{z})");
+        Console.WriteLine($"Player {p.Id} placed {tileType} at ({x},{y},{z})");
     }
 
-    // ─────────────────────────────────────────
-    //  Vertical movement  (MOVE_Z|delta)
-    // ─────────────────────────────────────────
     static void HandleMoveZ(Player p, string line)
     {
         var parts = line.Split('|');
@@ -332,27 +382,144 @@ class Program
 
         if (dz > 0)
         {
-            // Moving up: destination must not be air
-            char dest = world[p.X, p.Y, nz];
-            if (dest == ' ' || dest == '\0'){
-            Console.WriteLine("Dest is air"); return; }
+            Tile dest = world[p.X, p.Y, nz];
+            if (dest.type == TileType.Air) return;
         }
         else if (dz < 0)
         {
-            // Moving down: destination must be air
-            char dest = world[p.X, p.Y, nz];
-            if (IsSolid(dest)){Console.WriteLine("Dest is solid"); return;}
+            Tile dest = world[p.X, p.Y, nz];
+            if (IsSolid(dest.type)) return;
         }
 
         p.Z = nz;
         Console.WriteLine($"Player {p.Id} moved to Z={nz}");
     }
-    // ─────────────────────────────────────────
-    //  Broadcast a single tile
-    // ─────────────────────────────────────────
-    static void BroadcastTile(int x, int y, int z, char tile)
+
+    static void HandleCraft(Player p, string line)
     {
-        byte[] data = Encoding.UTF8.GetBytes($"TILE|{x}|{y}|{z}|{tile}\n");
+        var parts = line.Split('|');
+        if (parts.Length < 2) return;
+        if (!int.TryParse(parts[1], out int recipeIdx)) return;
+
+        if (recipeIdx < 0 || recipeIdx >= FullRecipes.Length) return;
+
+        var recipe = FullRecipes[recipeIdx];
+
+        bool hasTable = false;
+        for (int i = 0; i < 10; i++)
+            if (p.Inventory[i].item == ItemType.CraftingTable && p.Inventory[i].count > 0)
+            {
+                hasTable = true;
+                break;
+            }
+
+        if (!hasTable)
+        {
+            SendError(p, "you cant do that");
+            return;
+        }
+
+        if (!TryConsumeCraft(p, recipe))
+        {
+            SendError(p, "missing ingredients");
+            return;
+        }
+
+        GiveItem(p, recipe.output, recipe.outputCount, recipe.output == ItemType.WoodPickaxe || recipe.output == ItemType.StonePickaxe ? TOOL_DURABILITY : -1);
+        Console.WriteLine($"Player {p.Id} crafted {recipe.output}");
+    }
+
+    static void HandleCraftBootstrap(Player p, string line)
+    {
+        var parts = line.Split('|');
+        if (parts.Length < 2) return;
+        if (!int.TryParse(parts[1], out int recipeIdx)) return;
+
+        if (recipeIdx < 0 || recipeIdx >= BootstrapRecipes.Length) return;
+
+        var recipe = BootstrapRecipes[recipeIdx];
+
+        if (!TryConsumeCraft(p, recipe))
+        {
+            SendError(p, "missing ingredients");
+            return;
+        }
+
+        GiveItem(p, recipe.output, recipe.outputCount, recipe.output == ItemType.WoodPickaxe || recipe.output == ItemType.StonePickaxe ? TOOL_DURABILITY : -1);
+        Console.WriteLine($"Player {p.Id} bootstrap crafted {recipe.output}");
+    }
+
+    static bool TryConsumeCraft(Player p, Recipe recipe)
+    {
+        var needed = new Dictionary<ItemType, int>();
+        foreach (var inp in recipe.inputs)
+            needed[inp] = needed.ContainsKey(inp) ? needed[inp] + 1 : 1;
+
+        var available = new Dictionary<ItemType, int>();
+        for (int i = 0; i < 10; i++)
+        {
+            if (p.Inventory[i].count > 0)
+                available[p.Inventory[i].item] = available.ContainsKey(p.Inventory[i].item)
+                    ? available[p.Inventory[i].item] + p.Inventory[i].count
+                    : p.Inventory[i].count;
+        }
+
+        foreach (var (item, count) in needed)
+        {
+            if (!available.ContainsKey(item) || available[item] < count)
+                return false;
+        }
+
+        foreach (var (item, count) in needed)
+        {
+            int toRemove = count;
+            for (int i = 0; i < 10 && toRemove > 0; i++)
+            {
+                if (p.Inventory[i].item == item && p.Inventory[i].count > 0)
+                {
+                    int removed = Math.Min(toRemove, p.Inventory[i].count);
+                    p.Inventory[i].count -= removed;
+                    toRemove -= removed;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    static void SendError(Player p, string reason)
+    {
+        Send(p.Stream, $"CRAFT_FAIL|{reason}\n");
+    }
+
+    static void GiveItem(Player p, ItemType item, int count, int durability)
+    {
+        int slot = -1;
+        for (int i = 0; i < 10; i++)
+        {
+            if (p.Inventory[i].item == item && p.Inventory[i].count > 0)
+            {
+                slot = i;
+                break;
+            }
+        }
+        if (slot < 0)
+            for (int i = 0; i < 10; i++)
+                if (p.Inventory[i].count == 0) { slot = i; break; }
+
+        if (slot >= 0)
+        {
+            p.Inventory[slot].item = item;
+            p.Inventory[slot].count = Math.Min(INV_MAX, p.Inventory[slot].count + count);
+            p.Inventory[slot].durability = durability;
+
+            Send(p.Stream, $"GIVE|{(int)item}|{p.Inventory[slot].count}|{durability}\n");
+        }
+    }
+
+    static void BroadcastTile(int x, int y, int z, int tileInt)
+    {
+        byte[] data = Encoding.UTF8.GetBytes($"TILE|{x}|{y}|{z}|{tileInt}\n");
         for (int i = players.Count - 1; i >= 0; i--)
         {
             try   { players[i].Stream.Write(data, 0, data.Length); }
@@ -360,24 +527,19 @@ class Program
         }
     }
 
-    // ─────────────────────────────────────────
-    //  Gravity: players fall through air
-    // ─────────────────────────────────────────
     static void ApplyGravity()
     {
         lock (lockObj)
         {
             foreach (var p in players)
             {
-                // Check if standing on solid ground
                 if (p.Z > 0)
                 {
-                    char below = world[p.X, p.Y, p.Z - 1];
-                    if (below == ' ' || below == '\0')
+                    Tile below = world[p.X, p.Y, p.Z - 1];
+                    if (below.type == TileType.Air)
                     {
-                        // Also check current level is not solid
-                        char current = world[p.X, p.Y, p.Z];
-                        if (current == ' ' || current == '\0')
+                        Tile current = world[p.X, p.Y, p.Z];
+                        if (current.type == TileType.Air)
                         {
                             p.Z--;
                         }
@@ -387,9 +549,6 @@ class Program
         }
     }
 
-    // ─────────────────────────────────────────
-    //  Chunk streaming
-    // ─────────────────────────────────────────
     static void StreamChunks()
     {
         lock (lockObj)
@@ -426,18 +585,15 @@ class Program
             {
                 int wx = ox + lx, wy = oy + ly;
                 if (wx < 0 || wy < 0 || wx >= W || wy >= H) continue;
-                char c = world[wx, wy, z];
-                if (c != ' ' && c != '\0')
-                    sb.AppendLine($"TILE|{wx}|{wy}|{z}|{c}");
+                Tile tile = world[wx, wy, z];
+                if (tile.type != TileType.Air)
+                    sb.AppendLine($"TILE|{wx}|{wy}|{z}|{(int)tile.type}");
             }
         }
 
         sb.AppendLine("END_CHUNK");
     }
 
-    // ─────────────────────────────────────────
-    //  Broadcast all player positions
-    // ─────────────────────────────────────────
     static void BroadcastPlayers()
     {
         var sb = new StringBuilder();
@@ -452,9 +608,6 @@ class Program
         }
     }
 
-    // ─────────────────────────────────────────
-    //  Disconnect
-    // ─────────────────────────────────────────
     static void RemovePlayer(Player p)
     {
         if (p.Disconnected) return;
@@ -472,7 +625,6 @@ class Program
             try { other.Stream.Write(data, 0, data.Length); } catch { }
     }
 
-    // ─────────────────────────────────────────
     static bool InBounds(int x, int y, int z) =>
         x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < ZL;
 
