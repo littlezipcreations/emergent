@@ -20,6 +20,9 @@ enum TileType
     CraftingTable = 6,
     Grass = 7,
     Plank = 8,
+    Water = 9,
+    Copper = 13,
+    Iron = 14,
 }
 
 enum ItemType
@@ -32,9 +35,11 @@ enum ItemType
     CraftingTable = 6,
     Grass = 7,
     Plank = 8,
-    Stick = 9,
-    WoodPickaxe = 10,
-    StonePickaxe = 11,
+    Stick = 10,
+    WoodPickaxe = 11,
+    StonePickaxe = 12,
+    Copper = 13,
+    Iron = 14,
 }
 
 struct Tile
@@ -68,7 +73,7 @@ public class Game1 : Game
 
     const int W = 2048;
     const int H = 2048;
-    const int Z = 8;
+    const int Z = 64;
 
     Tile[,,] world = new Tile[W, H, Z];
     Dictionary<int, (int x, int y, int z)> players = new();
@@ -86,7 +91,7 @@ public class Game1 : Game
 
     int facingX = 1;
     int facingY = 0;
-    int viewZ = 4;
+    int viewZ = 32;
 
     InventorySlot[] inventory = new InventorySlot[10];
     int selectedSlot = 0;
@@ -179,7 +184,9 @@ public class Game1 : Game
         ItemType.Plank => ('▒', new Color(160, 100, 50), "Plank"),
         ItemType.Stick => ('I', new Color(150, 100, 50), "Stick"),
         ItemType.WoodPickaxe => ('T', new Color(180, 120, 60), "Wood Pick"),
-        ItemType.StonePickaxe => ('⚒', new Color(150, 150, 150), "Stone Pick"),
+        ItemType.StonePickaxe => ('T', new Color(150, 150, 150), "Stone Pick"),
+        ItemType.Copper => ('*', new Color(184, 115, 51), "Copper"),
+        ItemType.Iron => ('*', new Color(180, 180, 180), "Iron"),
         _ => ('?', Color.White, "Unknown")
     };
 
@@ -193,6 +200,9 @@ public class Game1 : Game
         TileType.CraftingTable => ('═', new Color(120, 80, 40)),
         TileType.Grass => ('.', new Color(60, 160, 60)),
         TileType.Plank => ('▒', new Color(160, 100, 50)),
+        TileType.Water => ('~', new Color(50, 100, 200)),
+        TileType.Copper => ('*', new Color(184, 115, 51)),
+        TileType.Iron => ('*', new Color(180, 180, 180)),
         _ => (' ', Color.White)
     };
 
@@ -307,8 +317,6 @@ public class Game1 : Game
             int tx = myPos.x + facingX;
             int ty = myPos.y + facingY;
             int tz = viewZ;
-            // If the targeted tile at viewZ is air but there's a solid tile below,
-            // target the level below so the player can mine downward without changing viewZ.
 
             bool lmb     = m.LeftButton  == ButtonState.Pressed;
             bool rmb     = m.RightButton == ButtonState.Pressed;
@@ -444,7 +452,7 @@ public class Game1 : Game
             if (slot >= 0)
             {
                 inventory[slot].item = itemType;
-                inventory[slot].count = count;  // SET instead of Math.Min(INV_MAX, inventory[slot].count + count)
+                inventory[slot].count = count;
                 inventory[slot].durability = durability;
             }
             return;
@@ -557,7 +565,14 @@ public class Game1 : Game
 
                 string s = slot.count.ToString();
                 DrawString(s, sx + slotSize - s.Length * 9 - 2, sy + slotSize - 14,
-                    slot.count == INV_MAX ? Color.Yellow : Color.White);
+                    slot.count == INV_MAX ? Color.Yellow : Color.White, 0.75f);
+
+                // Draw durability for tools
+                if (slot.durability > 0 && (slot.item == ItemType.WoodPickaxe || slot.item == ItemType.StonePickaxe))
+                {
+                    DrawString($"D:{slot.durability}", sx + 2, sy + slotSize - 14, 
+                        slot.durability < 20 ? Color.Red : Color.Green, 0.5f);
+                }
             }
 
             if (sel) DrawRectOutline(sx, sy, slotSize, slotSize, Color.White);
@@ -570,7 +585,7 @@ public class Game1 : Game
             ? $"{GetItemDisplay(sel_slot.item).name} x{sel_slot.count}"
             : "[Empty]";
         DrawString($"{slot_name}  C=Craft  <>Layer  PgUp/PgDn=Climb  LMB=Place  RMB=Mine",
-            startX, startY - 20, new Color(220, 220, 220, 200));
+            startX, startY - 20, new Color(220, 220, 220, 200), 1.0f);
     }
 
     void DrawCraftingUI()
@@ -586,7 +601,7 @@ public class Game1 : Game
         DrawRect(px, py, panelW, panelH, new Color(20, 20, 20, 220));
         DrawRectOutline(px, py, panelW, panelH, new Color(180, 180, 180));
 
-        DrawString("CRAFTING (C to close)", px + 8, py + 8, new Color(220, 180, 80));
+        DrawString("CRAFTING (C to close)", px + 8, py + 8, new Color(220, 180, 80), 1.0f);
 
         int listY = py + 32;
 
@@ -604,7 +619,7 @@ public class Game1 : Game
 
         if (!hasTable)
         {
-            DrawString("BOOTSTRAP (no table needed):", px + 8, listY, new Color(100, 200, 100));
+            DrawString("BOOTSTRAP (no table needed):", px + 8, listY, new Color(100, 200, 100), 0.75f);
             listY += 18;
             for (int ri = 0; ri < BootstrapRecipes.Length; ri++)
             {
@@ -624,13 +639,13 @@ public class Game1 : Game
                 recipeStr += " → ";
                 if (recipe.outputCount > 1) recipeStr += recipe.outputCount.ToString();
                 recipeStr += recipe.output.ToString()[0];
-                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150));
+                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150), 0.75f);
                 listY += 14;
             }
         }
         else
         {
-            DrawString("RECIPES:", px + 8, listY, new Color(200, 200, 100));
+            DrawString("RECIPES:", px + 8, listY, new Color(200, 200, 100), 0.75f);
             listY += 18;
             for (int ri = 0; ri < FullRecipes.Length && ri < 9; ri++)
             {
@@ -650,14 +665,14 @@ public class Game1 : Game
                 recipeStr += " → ";
                 if (recipe.outputCount > 1) recipeStr += recipe.outputCount.ToString();
                 recipeStr += recipe.output.ToString()[0];
-                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150));
+                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150), 0.75f);
                 listY += 14;
             }
         }
 
         if (!string.IsNullOrEmpty(craftingError))
         {
-            DrawString(craftingError, px + 8, py + panelH - 24, Color.Red);
+            DrawString(craftingError, px + 8, py + panelH - 24, Color.Red, 0.75f);
         }
     }
 
