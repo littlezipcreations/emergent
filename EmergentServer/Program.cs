@@ -102,15 +102,8 @@ class Program
 
     static void Main()
     {
-        Console.WriteLine("Generating world (preparing spawn chunks)...");
-        // Pre-generate a small area around the spawn so initial chunk streams are populated.
-        int spawnX = 500, spawnY = 500, spawnZ = SURFACE_Z;
-        int scx = spawnX / CHUNK, scy = spawnY / CHUNK, scz = spawnZ / CHUNK_Z;
-        for (int dx = -1; dx <= 1; dx++)
-        for (int dy = -1; dy <= 1; dy++)
-        for (int dz = 0; dz <= 1; dz++)
-            EnsureChunkGenerated(scx + dx, scy + dy, scz + dz);
-
+        Console.WriteLine("Initializing world...");
+        GenerateWorld();
         Console.WriteLine("World ready.");
 
         var server = new TcpListener(IPAddress.Any, 7777);
@@ -130,41 +123,21 @@ class Program
 
     static void GenerateWorld()
     {
-        var r = new Random(1);
-
-        for (int x = 0; x < W; x++)
-        for (int y = 0; y < H; y++)
-        {
-            // stone layers up to the surface
-            for (int z = 0; z < SURFACE_Z; z++) {
-                double random = r.NextDouble();
-                if (z < 30 && random < 0.02) world[x, y, z].type = TileType.Copper;
-                else if (z < 20 && random < 0.01) world[x, y, z].type = TileType.Iron;
-                else world[x, y, z].type = TileType.Stone;
-            }
-
-            double rand = r.NextDouble();
-            if (rand < 0.1) world[x, y, SURFACE_Z].type = TileType.Wood;
-            else if (rand < 0.15) world[x, y, SURFACE_Z].type = TileType.Dirt;
-            else world[x, y, SURFACE_Z].type = TileType.Grass;
-
-            for (int z = SURFACE_Z + 1; z < ZL; z++)
-                world[x, y, z].type = TileType.Air;
-        }
-
+        // Initialize rivers on startup
+        var riverRandom = new Random(1);
         int riverCount = 12;
         for (int ri = 0; ri < riverCount; ri++)
         {
-            int edge = r.Next(4);
+            int edge = riverRandom.Next(4);
             int rx, ry;
             double heading;
 
             switch (edge)
             {
-                case 0: rx = r.Next(W); ry = 0;     heading = Math.PI / 2;  break;
-                case 1: rx = r.Next(W); ry = H - 1; heading = -Math.PI / 2; break;
-                case 2: rx = 0;     ry = r.Next(H); heading = 0;            break;
-                default:rx = W - 1; ry = r.Next(H); heading = Math.PI;      break;
+                case 0: rx = riverRandom.Next(W); ry = 0;     heading = Math.PI / 2;  break;
+                case 1: rx = riverRandom.Next(W); ry = H - 1; heading = -Math.PI / 2; break;
+                case 2: rx = 0;     ry = riverRandom.Next(H); heading = 0;            break;
+                default:rx = W - 1; ry = riverRandom.Next(H); heading = Math.PI;      break;
             }
 
             int maxSteps = W + H;
@@ -192,9 +165,49 @@ class Program
                 rx += (int)Math.Round(Math.Cos(heading));
                 ry += (int)Math.Round(Math.Sin(heading));
                 if (rx < 0 || ry < 0 || rx >= W || ry >= H) break;
-                heading += (r.NextDouble() - 0.5) * 0.35;
+                heading += (riverRandom.NextDouble() - 0.5) * 0.35;
             }
         }
+    }
+
+    static void GenerateColumn(int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= W || y >= H) return;
+
+        // Per-(x,y) deterministic random so world is reproducible
+        int seed = unchecked((x * 73856093) ^ (y * 19349663) ^ 1);
+        var r = new Random(seed);
+
+        // stone/ore layers up to the surface
+        for (int z = 0; z < SURFACE_Z; z++)
+        {
+            double random = r.NextDouble();
+            if (z < 20)
+            {
+                if (random < 0.025) world[x, y, z].type = TileType.Iron;
+                else if (random < 0.075) world[x, y, z].type = TileType.Copper;
+                else world[x, y, z].type = TileType.Stone;
+            }
+            else if (z < 30)
+            {
+                if (random < 1) {world[x, y, z].type = TileType.Copper; Console.WriteLine("Copper");}
+                else world[x, y, z].type = TileType.Stone;
+            }
+            else
+            {
+                world[x, y, z].type = TileType.Stone;
+            }
+        }
+
+        // surface
+        double rand = r.NextDouble();
+        if (rand < 0.1) world[x, y, SURFACE_Z].type = TileType.Wood;
+        else if (rand < 0.15) world[x, y, SURFACE_Z].type = TileType.Dirt;
+        else world[x, y, SURFACE_Z].type = TileType.Grass;
+
+        // above surface
+        for (int z = SURFACE_Z + 1; z < ZL; z++)
+            world[x, y, z].type = TileType.Air;
     }
 
     static void Accept(TcpListener server)
@@ -228,35 +241,8 @@ class Program
     {
         var sb = new StringBuilder();
         sb.AppendLine("WORLD_BEGIN");
-        // Don't send any chunks - let StreamChunks handle it
         sb.AppendLine("WORLD_END");
         Send(p.Stream, sb.ToString());
-    }
-
-    static void AppendChunk(StringBuilder sb, int cx, int cy, int cz, ref HashSet<(int,int,int)> loaded)
-    {
-        loaded.Add((cx, cy, cz));
-        sb.AppendLine($"CHUNK|{cx}|{cy}|{cz}");
-
-        int ox = cx * CHUNK;
-        int oy = cy * CHUNK;
-        int oz = cz * CHUNK_Z;
-
-        for (int z = oz; z < Math.Min(ZL, oz + CHUNK_Z); z++)
-        {
-            for (int lx = 0; lx < CHUNK; lx++)
-            for (int ly = 0; ly < CHUNK; ly++)
-            {
-                int wx = ox + lx;
-                int wy = oy + ly;
-                if (wx < 0 || wy < 0 || wx >= W || wy >= H) continue;
-                Tile tile = world[wx, wy, z];
-                if (tile.type != TileType.Air)
-                    sb.AppendLine($"TILE|{wx}|{wy}|{z}|{(int)tile.type}");
-            }
-        }
-
-        sb.AppendLine("END_CHUNK");
     }
 
     static void EnsureChunkGenerated(int cx, int cy, int cz)
@@ -269,36 +255,18 @@ class Program
 
             int ox = cx * CHUNK;
             int oy = cy * CHUNK;
-            int oz = cz * CHUNK_Z;
 
-            for (int wx = ox; wx < ox + CHUNK; wx++)
-            for (int wy = oy; wy < oy + CHUNK; wy++)
+            for (int lx = 0; lx < CHUNK; lx++)
+            for (int ly = 0; ly < CHUNK; ly++)
             {
-                if (wx < 0 || wy < 0 || wx >= W || wy >= H) continue;
-
-                // Per-(wx,wy) deterministic random so chunks are reproducible across runs
-                int seed = unchecked((wx * 73856093) ^ (wy * 19349663) ^ 1);
-                var r = new Random(seed);
-
-                // stone layers up to the surface
-                for (int z = 0; z < SURFACE_Z && z < ZL; z++)
-                    world[wx, wy, z].type = TileType.Stone;
-
-                // surface
-                double rand = r.NextDouble();
-                if (rand < 0.1) world[wx, wy, SURFACE_Z].type = TileType.Wood;
-                else if (rand < 0.15) world[wx, wy, SURFACE_Z].type = TileType.Dirt;
-                else world[wx, wy, SURFACE_Z].type = TileType.Grass;
-
-                // above surface
-                for (int z = SURFACE_Z + 1; z < ZL; z++)
-                    world[wx, wy, z].type = TileType.Air;
+                int wx = ox + lx;
+                int wy = oy + ly;
+                GenerateColumn(wx, wy);
             }
         }
     }
 
     static Dictionary<int, string?> readBuffers = new();
-    
 
     static void ReadInputs()
     {
@@ -356,11 +324,11 @@ class Program
     }
 
     static bool IsSolid(TileType type) => type == TileType.Stone || 
-    type == TileType.Wood || 
-    type == TileType.Lava || 
-    type == TileType.CraftingTable ||
-    type == TileType.Copper ||
-    type == TileType.Iron;
+        type == TileType.Wood || 
+        type == TileType.Lava || 
+        type == TileType.CraftingTable ||
+        type == TileType.Copper ||
+        type == TileType.Iron;
 
     static void HandleMine(Player p, string line)
     {
@@ -422,13 +390,6 @@ class Program
         }
 
         Console.WriteLine($"Player {p.Id} mined {current.type} at ({x},{y},{z})");
-    }
-
-    static int selectedSlot(Player p)
-    {
-        for (int i = 0; i < 10; i++)
-            if (p.Inventory[i].count > 0) return i;
-        return 0;
     }
 
     static bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
@@ -670,7 +631,6 @@ class Program
 
     static void AppendChunkNoTrack(StringBuilder sb, int cx, int cy, int cz)
     {
-        // Ensure the chunk's tiles are generated before emitting it
         EnsureChunkGenerated(cx, cy, cz);
         sb.AppendLine($"CHUNK|{cx}|{cy}|{cz}");
         int ox = cx * CHUNK, oy = cy * CHUNK;
