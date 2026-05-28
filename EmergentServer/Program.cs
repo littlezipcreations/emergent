@@ -308,17 +308,26 @@ class Program
     static void HandleMine(Player p, string line)
     {
         var parts = line.Split('|');
-        if (parts.Length < 4) return;
+        if (parts.Length < 5) return;
         if (!int.TryParse(parts[1], out int x)) return;
         if (!int.TryParse(parts[2], out int y)) return;
         if (!int.TryParse(parts[3], out int z)) return;
+        if (!int.TryParse(parts[4], out int slot)) return;
         if (!InBounds(x, y, z)) return;
+
+        // Ensure the target is adjacent to the player (one block away in X/Y)
+        int dx = Math.Abs(x - p.X);
+        int dy = Math.Abs(y - p.Y);
+        if (dx + dy != 1) return;
+
+        // Allow mining the block at the player's level or one level below
+        if (!(z == p.Z || z == p.Z - 1)) return;
 
         Tile current = world[x, y, z];
         if (current.type == TileType.Air)
             return;
 
-        ItemType equippedTool = p.Inventory[selectedSlot(p)].count > 0 ? p.Inventory[selectedSlot(p)].item : ItemType.Dirt;
+        ItemType equippedTool = p.Inventory[slot].count > 0 ? p.Inventory[slot].item : ItemType.Dirt;
         if (!CanMineTile(current.type, equippedTool))
             return;
 
@@ -361,7 +370,7 @@ class Program
         if (!InBounds(x, y, z)) return;
 
         Tile current = world[x, y, z];
-        if (current.type != TileType.Air) return;
+        if (IsSolid(current.type)) return;
 
         foreach (var other in players)
             if (other.X == x && other.Y == y && other.Z == z) return;
@@ -384,7 +393,7 @@ class Program
         if (dz > 0)
         {
             Tile dest = world[p.X, p.Y, nz];
-            if (dest.type == TileType.Air) return;
+            if (!IsSolid(dest.type)) return;  // Can only climb into solid blocks
         }
         else if (dz < 0)
         {
@@ -399,22 +408,19 @@ class Program
     static void HandleCraft(Player p, string line)
     {
         var parts = line.Split('|');
-        if (parts.Length < 2) return;
+        // Expect: CRAFT|recipeIdx|tx|ty|tz
+        if (parts.Length < 5) return;
         if (!int.TryParse(parts[1], out int recipeIdx)) return;
+        if (!int.TryParse(parts[2], out int tx)) return;
+        if (!int.TryParse(parts[3], out int ty)) return;
+        if (!int.TryParse(parts[4], out int tz)) return;
 
         if (recipeIdx < 0 || recipeIdx >= FullRecipes.Length) return;
 
         var recipe = FullRecipes[recipeIdx];
 
-        bool hasTable = false;
-        for (int i = 0; i < 10; i++)
-            if (p.Inventory[i].item == ItemType.CraftingTable && p.Inventory[i].count > 0)
-            {
-                hasTable = true;
-                break;
-            }
-
-        if (!hasTable)
+        // Verify there's a crafting table at the targeted world tile
+        if (!InBounds(tx, ty, tz) || world[tx, ty, tz].type != TileType.CraftingTable)
         {
             SendError(p, "you cant do that");
             return;
@@ -534,17 +540,11 @@ class Program
         {
             foreach (var p in players)
             {
-                if (p.Z > 0)
+                // Fall while there is empty space below the player
+                while (p.Z > 0 && InBounds(p.X, p.Y, p.Z - 1) && world[p.X, p.Y, p.Z - 1].type == TileType.Air)
                 {
-                    Tile below = world[p.X, p.Y, p.Z - 1];
-                    if (below.type == TileType.Air)
-                    {
-                        Tile current = world[p.X, p.Y, p.Z];
-                        if (current.type == TileType.Air)
-                        {
-                            p.Z--;
-                        }
-                    }
+                    p.Z--;
+                    Console.WriteLine($"Player {p.Id} fell to Z={p.Z}");
                 }
             }
         }

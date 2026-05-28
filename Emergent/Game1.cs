@@ -222,21 +222,25 @@ public class Game1 : Game
             if (k.IsKeyDown(numKeys[i]) && !prev.IsKeyDown(numKeys[i]))
             {
                 bool hasTable = false;
-                for (int j = 0; j < 10; j++)
-                    if (inventory[j].item == ItemType.CraftingTable && inventory[j].count > 0)
+                int tx = -1, ty = -1, tz = viewZ;
+                if (players.TryGetValue(myId, out var me))
+                {
+                    tx = me.x + facingX;
+                    ty = me.y + facingY;
+                    if (tx >= 0 && ty >= 0 && tx < world.GetLength(0) && ty < world.GetLength(1) && tz >= 0 && tz < world.GetLength(2))
                     {
-                        hasTable = true;
-                        break;
+                        hasTable = world[tx, ty, tz].type == TileType.CraftingTable;
                     }
+                }
 
                 if (hasTable && i < FullRecipes.Length)
                 {
-                    Send($"CRAFT|{i}");
+                    Send($"CRAFT|{i}|{tx}|{ty}|{tz}");
                     craftingError = "";
                 }
                 else if (!hasTable && i < BootstrapRecipes.Length)
                 {
-                    Send($"CRAFT_BOOTSTRAP|{i}");
+                    Send($"CRAFT_BOOTSTRAP|{i}|{tx}|{ty}|{tz}");
                     craftingError = "";
                 }
                 else
@@ -300,6 +304,13 @@ public class Game1 : Game
             int tx = myPos.x + facingX;
             int ty = myPos.y + facingY;
             int tz = viewZ;
+            // If the targeted tile at viewZ is air but there's a solid tile below,
+            // target the level below so the player can mine downward without changing viewZ.
+            if (tz > 0 && tx >= 0 && ty >= 0 && tx < world.GetLength(0) && ty < world.GetLength(1))
+            {
+                if (world[tx, ty, tz].type == TileType.Air && world[tx, ty, tz - 1].type != TileType.Air)
+                    tz = tz - 1;
+            }
 
             bool lmb     = m.LeftButton  == ButtonState.Pressed;
             bool rmb     = m.RightButton == ButtonState.Pressed;
@@ -334,7 +345,7 @@ public class Game1 : Game
                 mineTicksRemaining--;
                 if (mineTicksRemaining == 0)
                 {
-                    Send($"MINE|{mineTargetX}|{mineTargetY}|{mineTargetZ}");
+                    Send($"MINE|{mineTargetX}|{mineTargetY}|{mineTargetZ}|{selectedSlot}");
                 }
             }
 
@@ -582,12 +593,16 @@ public class Game1 : Game
         int listY = py + 32;
 
         bool hasTable = false;
-        for (int i = 0; i < 10; i++)
-            if (inventory[i].item == ItemType.CraftingTable && inventory[i].count > 0)
+        if (players.TryGetValue(myId, out var me))
+        {
+            int tx = me.x + facingX;
+            int ty = me.y + facingY;
+            int tz = viewZ;
+            if (tx >= 0 && ty >= 0 && tx < world.GetLength(0) && ty < world.GetLength(1) && tz >= 0 && tz < world.GetLength(2))
             {
-                hasTable = true;
-                break;
+                hasTable = world[tx, ty, tz].type == TileType.CraftingTable;
             }
+        }
 
         if (!hasTable)
         {
@@ -659,13 +674,13 @@ public class Game1 : Game
         DrawRect(x + w - 1, y,         1, h, col);
     }
 
-    void DrawString(string s, int px, int py, Color col)
+    void DrawString(string s, int px, int py, Color col, float scale = 1.5f)
     {
         for (int i = 0; i < s.Length; i++)
-            DrawGlyphPx(s[i], px + i * 8, py, col);
+            DrawGlyphPx(s[i], px + (int)(i * 8 * scale), py, col, scale);
     }
 
-    void DrawGlyphPx(char c, int px, int py, Color col)
+    void DrawGlyphPx(char c, int px, int py, Color col, float scale = 1f)
     {
         int idx  = (c < glyphLookup.Length) ? glyphLookup[c] : 0;
         int gx   = idx % 64;
@@ -673,6 +688,11 @@ public class Game1 : Game
         spriteBatch.Draw(font,
             new Vector2(px, py),
             new Rectangle(gx * 16, gy * 16, 16, 16),
-            col);
+            col,
+            0f,
+            Vector2.Zero,
+            scale,
+            SpriteEffects.None,
+            0f);
     }
 }
