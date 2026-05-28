@@ -19,6 +19,7 @@ enum TileType
     Lava = 5,
     CraftingTable = 6,
     Grass = 7,
+    Plank = 8,
 }
 
 enum ItemType
@@ -29,10 +30,11 @@ enum ItemType
     Sand = 4,
     Lava = 5,
     CraftingTable = 6,
-    Plank = 7,
-    Stick = 8,
-    WoodPickaxe = 9,
-    StonePickaxe = 10,
+    Grass = 7,
+    Plank = 8,
+    Stick = 9,
+    WoodPickaxe = 10,
+    StonePickaxe = 11,
 }
 
 struct Tile
@@ -190,12 +192,13 @@ public class Game1 : Game
         TileType.Lava => ('+', new Color(220, 60, 20)),
         TileType.CraftingTable => ('═', new Color(120, 80, 40)),
         TileType.Grass => ('.', new Color(60, 160, 60)),
+        TileType.Plank => ('▒', new Color(160, 100, 50)),
         _ => (' ', Color.White)
     };
 
     bool IsPlaceable(ItemType item) =>
         item == ItemType.Dirt || item == ItemType.Stone || item == ItemType.Wood ||
-        item == ItemType.Sand || item == ItemType.Lava || item == ItemType.CraftingTable;
+        item == ItemType.Sand || item == ItemType.Lava || item == ItemType.CraftingTable || item == ItemType.Plank;
 
     TileType ItemToTile(ItemType item) => (TileType)(int)item;
 

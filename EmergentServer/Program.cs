@@ -15,6 +15,7 @@ enum TileType
     Lava = 5,
     CraftingTable = 6,
     Grass = 7,
+    Plank = 8,
 }
 
 enum ItemType
@@ -25,12 +26,12 @@ enum ItemType
     Sand = 4,
     Lava = 5,
     CraftingTable = 6,
-    Plank = 7,
-    Stick = 8,
-    WoodPickaxe = 9,
-    StonePickaxe = 10,
+    Grass = 7,
+    Plank = 8,
+    Stick = 9,
+    WoodPickaxe = 10,
+    StonePickaxe = 11,
 }
-
 struct Tile
 {
     public TileType type;
@@ -303,7 +304,7 @@ class Program
         p.Y = ny;
     }
 
-    static bool IsSolid(TileType type) => type == TileType.Stone || type == TileType.Wood || type == TileType.Lava;
+    static bool IsSolid(TileType type) => type == TileType.Stone || type == TileType.Wood || type == TileType.Lava || type == TileType.CraftingTable;
 
     static void HandleMine(Player p, string line)
     {
@@ -328,8 +329,8 @@ class Program
         ItemType equippedTool = p.Inventory[slot].count > 0 ? p.Inventory[slot].item : ItemType.Dirt;
         if (!CanMineTile(current.type, equippedTool))
             return;
-
-        world[x, y, z].type = TileType.Air;
+        if ((!IsSolid(world[x,y,z].type))) {world[x, y, z].type = TileType.Air;}
+        else world[x, y, z].type = TileType.Dirt;
         BroadcastTile(x, y, z, (int)TileType.Air);
 
         ItemType mined = TileToItem(current.type);
@@ -353,7 +354,7 @@ class Program
 
     static bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
     {
-        TileType.Wood or TileType.Dirt or TileType.Sand or TileType.Grass => true,
+        TileType.Wood or TileType.Dirt or TileType.Sand or TileType.Grass or TileType.Plank or TileType.CraftingTable => true,
         TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
         TileType.Lava => equippedTool == ItemType.StonePickaxe,
         _ => false
