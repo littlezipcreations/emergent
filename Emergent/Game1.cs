@@ -306,11 +306,6 @@ public class Game1 : Game
             int tz = viewZ;
             // If the targeted tile at viewZ is air but there's a solid tile below,
             // target the level below so the player can mine downward without changing viewZ.
-            if (tz > 0 && tx >= 0 && ty >= 0 && tx < world.GetLength(0) && ty < world.GetLength(1))
-            {
-                if (world[tx, ty, tz].type == TileType.Air && world[tx, ty, tz - 1].type != TileType.Air)
-                    tz = tz - 1;
-            }
 
             bool lmb     = m.LeftButton  == ButtonState.Pressed;
             bool rmb     = m.RightButton == ButtonState.Pressed;
@@ -427,7 +422,7 @@ public class Game1 : Game
             var p = line.Split('|');
             if (p.Length < 4) return;
             ItemType itemType = (ItemType)int.Parse(p[1]);
-            int  count = int.Parse(p[2]);
+            int count = int.Parse(p[2]);
             int durability = int.Parse(p[3]);
 
             int slot = -1;
@@ -446,7 +441,7 @@ public class Game1 : Game
             if (slot >= 0)
             {
                 inventory[slot].item = itemType;
-                inventory[slot].count = Math.Min(INV_MAX, inventory[slot].count + count);
+                inventory[slot].count = count;  // SET instead of Math.Min(INV_MAX, inventory[slot].count + count)
                 inventory[slot].durability = durability;
             }
             return;
@@ -674,7 +669,7 @@ public class Game1 : Game
         DrawRect(x + w - 1, y,         1, h, col);
     }
 
-    void DrawString(string s, int px, int py, Color col, float scale = 1.5f)
+    void DrawString(string s, int px, int py, Color col, float scale = 1.25f)
     {
         for (int i = 0; i < s.Length; i++)
             DrawGlyphPx(s[i], px + (int)(i * 8 * scale), py, col, scale);

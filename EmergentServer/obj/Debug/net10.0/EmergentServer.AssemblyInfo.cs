@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("EmergentServer")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+482b860458509055ebb28fd0bf16af4cd3bef956")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+ac228aca3817e311629ce3f3c4a57c968477a727")]
 [assembly: System.Reflection.AssemblyProductAttribute("EmergentServer")]
 [assembly: System.Reflection.AssemblyTitleAttribute("EmergentServer")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

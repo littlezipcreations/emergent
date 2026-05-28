@@ -315,12 +315,10 @@ class Program
         if (!int.TryParse(parts[4], out int slot)) return;
         if (!InBounds(x, y, z)) return;
 
-        // Ensure the target is adjacent to the player (one block away in X/Y)
         int dx = Math.Abs(x - p.X);
         int dy = Math.Abs(y - p.Y);
         if (dx + dy != 1) return;
 
-        // Allow mining the block at the player's level or one level below
         if (!(z == p.Z || z == p.Z - 1)) return;
 
         Tile current = world[x, y, z];
@@ -336,6 +334,12 @@ class Program
 
         ItemType mined = TileToItem(current.type);
         GiveItem(p, mined, 1, -1);
+
+        // Send updated inventory for all slots
+        for (int i = 0; i < 10; i++)
+        {
+            Send(p.Stream, $"GIVE|{(int)p.Inventory[i].item}|{p.Inventory[i].count}|{p.Inventory[i].durability}\n");
+        }
 
         Console.WriteLine($"Player {p.Id} mined {current.type} at ({x},{y},{z})");
     }
@@ -360,20 +364,21 @@ class Program
     static void HandlePlace(Player p, string line)
     {
         var parts = line.Split('|');
-        if (parts.Length < 5) return;
-        if (!int.TryParse(parts[1], out int x)) return;
-        if (!int.TryParse(parts[2], out int y)) return;
-        if (!int.TryParse(parts[3], out int z)) return;
-        if (!int.TryParse(parts[4], out int tileInt)) return;
+        if (parts.Length < 5) { Console.WriteLine("Place: wrong length"); return; }
+        if (!int.TryParse(parts[1], out int x)) { Console.WriteLine("Place: parse x failed"); return; }
+        if (!int.TryParse(parts[2], out int y)) { Console.WriteLine("Place: parse y failed"); return; }
+        if (!int.TryParse(parts[3], out int z)) { Console.WriteLine("Place: parse z failed"); return; }
+        if (!int.TryParse(parts[4], out int tileInt)) { Console.WriteLine("Place: parse tile failed"); return; }
 
         TileType tileType = (TileType)tileInt;
-        if (!InBounds(x, y, z)) return;
+        if (!InBounds(x, y, z)) { Console.WriteLine($"Place: out of bounds {x},{y},{z}"); return; }
 
         Tile current = world[x, y, z];
-        if (IsSolid(current.type)) return;
+        Console.WriteLine($"Place attempt at ({x},{y},{z}), current tile: {current.type}");
+        if (IsSolid(current.type)) { Console.WriteLine("Place: target is solid"); return; }
 
         foreach (var other in players)
-            if (other.X == x && other.Y == y && other.Z == z) return;
+            if (other.X == x && other.Y == y && other.Z == z) { Console.WriteLine("Place: player in way"); return; }
 
         world[x, y, z].type = tileType;
         BroadcastTile(x, y, z, tileInt);
@@ -393,12 +398,12 @@ class Program
         if (dz > 0)
         {
             Tile dest = world[p.X, p.Y, nz];
-            if (!IsSolid(dest.type)) return;  // Can only climb into solid blocks
+            if (IsSolid(dest.type)){Console.WriteLine("MoveZ: target is solid"); return;}  // Can only climb into solid blocks
         }
         else if (dz < 0)
         {
             Tile dest = world[p.X, p.Y, nz];
-            if (IsSolid(dest.type)) return;
+            if (IsSolid(dest.type)){Console.WriteLine("MoveZ: target is solid"); return;}  // Can only climb into solid blocks
         }
 
         p.Z = nz;
@@ -408,7 +413,6 @@ class Program
     static void HandleCraft(Player p, string line)
     {
         var parts = line.Split('|');
-        // Expect: CRAFT|recipeIdx|tx|ty|tz
         if (parts.Length < 5) return;
         if (!int.TryParse(parts[1], out int recipeIdx)) return;
         if (!int.TryParse(parts[2], out int tx)) return;
@@ -419,7 +423,6 @@ class Program
 
         var recipe = FullRecipes[recipeIdx];
 
-        // Verify there's a crafting table at the targeted world tile
         if (!InBounds(tx, ty, tz) || world[tx, ty, tz].type != TileType.CraftingTable)
         {
             SendError(p, "you cant do that");
@@ -430,6 +433,12 @@ class Program
         {
             SendError(p, "missing ingredients");
             return;
+        }
+
+        // Send updated inventory for all slots
+        for (int i = 0; i < 10; i++)
+        {
+            Send(p.Stream, $"GIVE|{(int)p.Inventory[i].item}|{p.Inventory[i].count}|{p.Inventory[i].durability}\n");
         }
 
         GiveItem(p, recipe.output, recipe.outputCount, recipe.output == ItemType.WoodPickaxe || recipe.output == ItemType.StonePickaxe ? TOOL_DURABILITY : -1);
@@ -452,10 +461,15 @@ class Program
             return;
         }
 
+        // Send updated inventory for all slots
+        for (int i = 0; i < 10; i++)
+        {
+            Send(p.Stream, $"GIVE|{(int)p.Inventory[i].item}|{p.Inventory[i].count}|{p.Inventory[i].durability}\n");
+        }
+
         GiveItem(p, recipe.output, recipe.outputCount, recipe.output == ItemType.WoodPickaxe || recipe.output == ItemType.StonePickaxe ? TOOL_DURABILITY : -1);
         Console.WriteLine($"Player {p.Id} bootstrap crafted {recipe.output}");
     }
-
     static bool TryConsumeCraft(Player p, Recipe recipe)
     {
         var needed = new Dictionary<ItemType, int>();
@@ -541,7 +555,7 @@ class Program
             foreach (var p in players)
             {
                 // Fall while there is empty space below the player
-                while (p.Z > 0 && InBounds(p.X, p.Y, p.Z - 1) && world[p.X, p.Y, p.Z - 1].type == TileType.Air)
+                while (p.Z > 0 && InBounds(p.X, p.Y, p.Z - 1) && world[p.X, p.Y, p.Z - 1].type == TileType.Air && world[p.X, p.Y, p.Z].type == TileType.Air)
                 {
                     p.Z--;
                     Console.WriteLine($"Player {p.Id} fell to Z={p.Z}");
