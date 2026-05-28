@@ -327,11 +327,16 @@ class Program
             return;
 
         ItemType equippedTool = p.Inventory[slot].count > 0 ? p.Inventory[slot].item : ItemType.Dirt;
-        if (!CanMineTile(current.type, equippedTool))
-            return;
-        if ((!IsSolid(world[x,y,z].type))) {world[x, y, z].type = TileType.Air;}
-        else world[x, y, z].type = TileType.Dirt;
-        BroadcastTile(x, y, z, (int)TileType.Air);
+        if (!IsSolid(world[x,y,z].type)) 
+        {
+            world[x, y, z].type = TileType.Air;
+            BroadcastTile(x, y, z, (int)TileType.Air);
+        }
+        else 
+        {
+            world[x, y, z].type = TileType.Dirt;
+            BroadcastTile(x, y, z, (int)TileType.Dirt);
+        }
 
         ItemType mined = TileToItem(current.type);
         GiveItem(p, mined, 1, -1);
