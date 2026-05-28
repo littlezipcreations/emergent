@@ -555,11 +555,10 @@ class Program
         {
             foreach (var p in players)
             {
-                // Fall while there is empty space below the player
-                while (p.Z > 0 && InBounds(p.X, p.Y, p.Z - 1) && world[p.X, p.Y, p.Z - 1].type == TileType.Air && world[p.X, p.Y, p.Z].type == TileType.Air)
+                // Fall if the current tile is air and the tile below is non-solid
+                while (p.Z > 0 && world[p.X, p.Y, p.Z].type == TileType.Air && !IsSolid(world[p.X, p.Y, p.Z - 1].type))
                 {
                     p.Z--;
-                    Console.WriteLine($"Player {p.Id} fell to Z={p.Z}");
                 }
             }
         }
