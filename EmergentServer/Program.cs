@@ -348,7 +348,9 @@ class Program
         int dy = Math.Abs(y - p.Y);
         if (dx + dy != 1) return;
 
-        if (!(z == p.Z || z == p.Z - 1)) return;
+        if (Math.Abs(z - p.Z) > 1) return;
+
+        EnsureChunkGenerated(x / CHUNK, y / CHUNK, z / CHUNK_Z);
 
         Tile current = world[x, y, z];
         if (current.type == TileType.Air)
@@ -440,16 +442,10 @@ class Program
         int nz = p.Z + dz;
         if (nz < 0 || nz >= ZL) return;
 
-        if (dz > 0)
-        {
-            Tile dest = world[p.X, p.Y, nz];
-            if (IsSolid(dest.type)) return;
-        }
-        else if (dz < 0)
-        {
-            Tile dest = world[p.X, p.Y, nz];
-            if (IsSolid(dest.type)) return;
-        }
+        EnsureChunkGenerated(p.X / CHUNK, p.Y / CHUNK, nz / CHUNK_Z);
+
+        Tile dest = world[p.X, p.Y, nz];
+        if (IsSolid(dest.type)) return;
 
         p.Z = nz;
         Console.WriteLine($"Player {p.Id} moved to Z={nz}");

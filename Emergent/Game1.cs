@@ -114,9 +114,11 @@ public class Game1 : Game
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Plank }, output = ItemType.Stick, outputCount = 4 },
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodPickaxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StonePickaxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperPickaxe, outputCount = 1 },
     };
 
     int mineTicksRemaining = 0;
+    int mineTicksTotal = 0;
     int mineTargetX = -1, mineTargetY = -1, mineTargetZ = -1;
 
     public Game1()
@@ -214,20 +216,35 @@ public class Game1 : Game
 
     TileType ItemToTile(ItemType item) => (TileType)(int)item;
 
-    int GetMineSpeed(ItemType equippedTool) => equippedTool switch
+    int GetMineSpeed(ItemType equippedTool, TileType targetTile)
     {
-        ItemType.WoodPickaxe => 10,
-        ItemType.StonePickaxe => 5,
-        _ => 20
-    };
+        return (targetTile, equippedTool) switch
+        {
+            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.WoodPickaxe) => 15,
+            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.StonePickaxe) => 15,
+            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.CopperPickaxe) => 15,
+            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, _) => 15,
 
-    bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
-    {
-        TileType.Wood or TileType.Dirt or TileType.Sand => true,
-        TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
-        TileType.Lava => equippedTool == ItemType.StonePickaxe,
-        _ => false
-    };
+            (TileType.Stone, ItemType.WoodPickaxe) => 12,
+            (TileType.Stone, ItemType.StonePickaxe) => 6,
+            (TileType.Stone, ItemType.CopperPickaxe) => 5,
+            (TileType.Stone, _) => 20,
+
+            (TileType.Copper or TileType.Iron, ItemType.StonePickaxe) => 6,
+            (TileType.Copper or TileType.Iron, ItemType.CopperPickaxe) => 4,
+            (TileType.Copper or TileType.Iron, _) => 20,
+
+            _ => 20,
+        };
+    }
+
+   // bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
+    //{
+       // TileType.Wood or TileType.Dirt or TileType.Sand => true,
+       // TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
+      //  TileType.Lava => equippedTool == ItemType.StonePickaxe,
+     // _ => false
+   // };
 
     void HandleCraftingInput(KeyboardState k, KeyboardState prev)
     {
@@ -341,11 +358,14 @@ public class Game1 : Game
                 mineTargetY = ty;
                 mineTargetZ = tz;
                 ItemType tool = inventory[selectedSlot].item;
-                mineTicksRemaining = GetMineSpeed(tool);
+                TileType targetTile = world[tx, ty, tz].type;
+                mineTicksTotal = GetMineSpeed(tool, targetTile);
+                mineTicksRemaining = mineTicksTotal;
             }
             else if (rmb && (tx != mineTargetX || ty != mineTargetY || tz != mineTargetZ))
             {
                 mineTicksRemaining = 0;
+                mineTicksTotal = 0;
             }
 
             if (rmb && mineTicksRemaining > 0)
@@ -358,7 +378,10 @@ public class Game1 : Game
             }
 
             if (!rmb)
+            {
                 mineTicksRemaining = 0;
+                mineTicksTotal = 0;
+            }
         }
 
         prev      = k;
@@ -523,7 +546,9 @@ public class Game1 : Game
             {
                 int barW = 12;
                 int barH = 2;
-                int progress = (int)(barW * (1.0f - mineTicksRemaining / 20.0f));
+                int progress = mineTicksTotal > 0
+                    ? (int)(barW * (1.0f - mineTicksRemaining / (float)mineTicksTotal))
+                    : 0;
                 DrawRect(tsx * 16 + 2, tsy * 16 - 4, barW, barH, Color.Black);
                 DrawRect(tsx * 16 + 2, tsy * 16 - 4, progress, barH, Color.Red);
             }
