@@ -40,6 +40,7 @@ enum ItemType
     StonePickaxe = 12,
     Copper = 13,
     Iron = 14,
+    CopperPickaxe = 15,
 }
 
 struct Tile
@@ -187,6 +188,7 @@ public class Game1 : Game
         ItemType.StonePickaxe => ('T', new Color(150, 150, 150), "Stone Pick"),
         ItemType.Copper => ('*', new Color(184, 115, 51), "Copper"),
         ItemType.Iron => ('*', new Color(180, 180, 180), "Iron"),
+        ItemType.CopperPickaxe => ('T', new Color(184, 115, 51), "Copper Pick"),
         _ => ('?', Color.White, "Unknown")
     };
 

@@ -13,3 +13,4 @@ WoodPickaxe = 11 (T)
 StonePickaxe = 12 (T)
 Copper = 13 (*)
 Iron = 14 (*)
+CopperPickaxe = 15 (T) [same colour as copper]

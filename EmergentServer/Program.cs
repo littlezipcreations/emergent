@@ -36,6 +36,7 @@ enum ItemType
     StonePickaxe = 12,
     Copper = 13,
     Iron = 14,
+    CopperPickaxe = 15,
 }
 
 struct Tile
@@ -98,6 +99,7 @@ class Program
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Plank }, output = ItemType.Stick, outputCount = 4 },
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodPickaxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StonePickaxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperPickaxe, outputCount = 1 },
     };
 
     static void Main()
@@ -190,13 +192,15 @@ class Program
             }
             else if (z < 30)
             {
-                if (random < 1) {world[x, y, z].type = TileType.Copper; Console.WriteLine("Copper");}
+                if (random < 0.01) {world[x, y, z].type = TileType.Copper;}
                 else world[x, y, z].type = TileType.Stone;
             }
             else
             {
                 world[x, y, z].type = TileType.Stone;
             }
+            if (random < 0.015 && (world[x-1,y,z].type == TileType.Copper || world[x+1,y,z].type == TileType.Copper || world[x,y-1,z].type == TileType.Copper || world[x,y+1,z].type == TileType.Copper))
+                world[x, y, z].type = TileType.Copper;
         }
 
         // surface
@@ -395,8 +399,9 @@ class Program
     static bool CanMineTile(TileType tile, ItemType equippedTool) => tile switch
     {
         TileType.Wood or TileType.Dirt or TileType.Sand or TileType.Grass or TileType.Plank or TileType.CraftingTable => true,
-        TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe,
-        TileType.Copper or TileType.Iron => equippedTool == ItemType.StonePickaxe,
+        TileType.Stone => equippedTool == ItemType.WoodPickaxe || equippedTool == ItemType.StonePickaxe || equippedTool == ItemType.CopperPickaxe,
+        TileType.Copper => equippedTool == ItemType.StonePickaxe || equippedTool == ItemType.CopperPickaxe,
+        TileType.Iron => equippedTool == ItemType.CopperPickaxe,
         _ => false
     };
 
