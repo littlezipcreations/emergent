@@ -78,8 +78,15 @@ class Program
     const int SURFACE_Z = 32;
     const int CHUNK   = 16;
     const int CHUNK_Z = 8;
-    const int TOOL_DURABILITY = 100;
     const int INV_MAX = 64;
+
+    static int GetToolDurability(ItemType item) => item switch
+    {
+        ItemType.WoodPickaxe => 80,
+        ItemType.StonePickaxe => 170,
+        ItemType.CopperPickaxe => 400,
+        _ => -1,
+    };
 
     static Tile[,,] world = new Tile[W, H, ZL];
 
@@ -378,7 +385,9 @@ class Program
         // Handle tool durability
         if (slot >= 0 && p.Inventory[slot].count > 0)
         {
-            if (p.Inventory[slot].item == ItemType.WoodPickaxe || p.Inventory[slot].item == ItemType.StonePickaxe)
+            if (p.Inventory[slot].item == ItemType.WoodPickaxe ||
+                p.Inventory[slot].item == ItemType.StonePickaxe ||
+                p.Inventory[slot].item == ItemType.CopperPickaxe)
             {
                 p.Inventory[slot].durability--;
                 if (p.Inventory[slot].durability <= 0)
@@ -482,7 +491,7 @@ class Program
             Send(p.Stream, $"GIVE|{(int)p.Inventory[i].item}|{p.Inventory[i].count}|{p.Inventory[i].durability}\n");
         }
 
-        GiveItem(p, recipe.output, recipe.outputCount, recipe.output == ItemType.WoodPickaxe || recipe.output == ItemType.StonePickaxe ? TOOL_DURABILITY : -1);
+        GiveItem(p, recipe.output, recipe.outputCount, GetToolDurability(recipe.output));
         Console.WriteLine($"Player {p.Id} crafted {recipe.output}");
     }
 
@@ -508,7 +517,7 @@ class Program
             Send(p.Stream, $"GIVE|{(int)p.Inventory[i].item}|{p.Inventory[i].count}|{p.Inventory[i].durability}\n");
         }
 
-        GiveItem(p, recipe.output, recipe.outputCount, recipe.output == ItemType.WoodPickaxe || recipe.output == ItemType.StonePickaxe ? TOOL_DURABILITY : -1);
+        GiveItem(p, recipe.output, recipe.outputCount, GetToolDurability(recipe.output));
         Console.WriteLine($"Player {p.Id} bootstrap crafted {recipe.output}");
     }
 

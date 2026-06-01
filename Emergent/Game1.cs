@@ -595,7 +595,7 @@ public class Game1 : Game
                     slot.count == INV_MAX ? Color.Yellow : Color.White, 0.75f);
 
                 // Draw durability for tools
-                if (slot.durability > 0 && (slot.item == ItemType.WoodPickaxe || slot.item == ItemType.StonePickaxe))
+                if (slot.durability > 0 && (slot.item == ItemType.WoodPickaxe || slot.item == ItemType.StonePickaxe || slot.item == ItemType.CopperPickaxe))
                 {
                     DrawString($"D:{slot.durability}", sx + 2, sy + slotSize - 14, 
                         slot.durability < 20 ? Color.Red : Color.Green, 0.5f);
