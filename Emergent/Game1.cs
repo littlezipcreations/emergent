@@ -41,6 +41,9 @@ enum ItemType
     Copper = 13,
     Iron = 14,
     CopperPickaxe = 15,
+    WoodAxe = 16,
+    StoneAxe = 17,
+    CopperAxe = 18,
 }
 
 struct Tile
@@ -115,6 +118,9 @@ public class Game1 : Game
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodPickaxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StonePickaxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperPickaxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodAxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StoneAxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperAxe, outputCount = 1 },
     };
 
     int mineTicksRemaining = 0;
@@ -191,6 +197,9 @@ public class Game1 : Game
         ItemType.Copper => ('*', new Color(184, 115, 51), "Copper"),
         ItemType.Iron => ('*', new Color(180, 180, 180), "Iron"),
         ItemType.CopperPickaxe => ('T', new Color(184, 115, 51), "Copper Pick"),
+        ItemType.WoodAxe => ('♠', new Color(180, 120, 60), "Wood Axe"),
+        ItemType.StoneAxe => ('♠', new Color(150, 150, 150), "Stone Axe"),
+        ItemType.CopperAxe => ('♠', new Color(184, 115, 51), "Copper Axe"),
         _ => ('?', Color.White, "Unknown")
     };
 
@@ -223,16 +232,20 @@ public class Game1 : Game
             (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.WoodPickaxe) => 15,
             (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.StonePickaxe) => 15,
             (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.CopperPickaxe) => 15,
-            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, _) => 15,
+            (TileType.Dirt or TileType.Grass or TileType.Sand, _) => 15,
 
             (TileType.Stone, ItemType.WoodPickaxe) => 12,
             (TileType.Stone, ItemType.StonePickaxe) => 6,
             (TileType.Stone, ItemType.CopperPickaxe) => 5,
             (TileType.Stone, _) => 20,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.WoodAxe) => 12,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.StoneAxe) => 6,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.CopperAxe) => 5,
 
             (TileType.Copper or TileType.Iron, ItemType.StonePickaxe) => 6,
             (TileType.Copper or TileType.Iron, ItemType.CopperPickaxe) => 4,
             (TileType.Copper or TileType.Iron, _) => 20,
+
 
             _ => 20,
         };

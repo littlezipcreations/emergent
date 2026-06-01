@@ -37,6 +37,9 @@ enum ItemType
     Copper = 13,
     Iron = 14,
     CopperPickaxe = 15,
+    WoodAxe = 16,
+    StoneAxe = 17,
+    CopperAxe = 18,
 }
 
 struct Tile
@@ -85,6 +88,9 @@ class Program
         ItemType.WoodPickaxe => 80,
         ItemType.StonePickaxe => 170,
         ItemType.CopperPickaxe => 400,
+        ItemType.WoodAxe => 80,
+        ItemType.StoneAxe => 170,
+        ItemType.CopperAxe => 400,
         _ => -1,
     };
 
@@ -107,6 +113,9 @@ class Program
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodPickaxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StonePickaxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperPickaxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodAxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StoneAxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperAxe, outputCount = 1 },
     };
 
     static void Main()
