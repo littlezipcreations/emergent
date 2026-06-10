@@ -17,4 +17,7 @@ CopperPickaxe = 15 (T) [same colour as copper]
 WoodAxe = 16 (♠)
 StoneAxe = 17 (♠)
 CopperAxe = 18(♠)
+//WoodShovel = 19(♣)
+//StoneShovel = 20(♣)
+//CopperShovel = 21(♣)
 //Chest = 19 (ε)

@@ -44,6 +44,9 @@ enum ItemType
     WoodAxe = 16,
     StoneAxe = 17,
     CopperAxe = 18,
+    WoodShovel = 19,
+    StoneShovel = 20,
+    CopperShovel = 21,
 }
 
 struct Tile
@@ -86,6 +89,9 @@ public class Game1 : Game
     Texture2D pixel;
     int[] glyphLookup = new int[65536];
 
+    Texture2D uiFont;
+    int[] uiGlyphLookup = new int[65536];
+
     KeyboardState prev;
     MouseState prevMouse;
 
@@ -101,10 +107,10 @@ public class Game1 : Game
     int selectedSlot = 0;
 
     const int INV_MAX = 64;
-    const int TOOL_DURABILITY = 100;
 
     bool showCrafting = false;
     string craftingError = "";
+    int craftingPage = 0;
 
     static readonly Recipe[] BootstrapRecipes = new[]
     {
@@ -121,6 +127,9 @@ public class Game1 : Game
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodAxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StoneAxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperAxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Stick }, output = ItemType.WoodShovel, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stick }, output = ItemType.StoneShovel, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Stick }, output = ItemType.CopperShovel, outputCount = 1 },
     };
 
     int mineTicksRemaining = 0;
@@ -148,6 +157,8 @@ public class Game1 : Game
 
         using var fs = File.OpenRead("Content/font.png");
         font = Texture2D.FromStream(GraphicsDevice, fs);
+        using var uifs = File.OpenRead("Content/uiFont.png");
+        uiFont = Texture2D.FromStream(GraphicsDevice, uifs);
 
         pixel = new Texture2D(GraphicsDevice, 1, 1);
         pixel.SetData(new[] { Color.White });
@@ -168,12 +179,17 @@ public class Game1 : Game
 "╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀" +
 "αßΓπΣσµτΦΘΩδ∞φε∩" +
 "≡±≥≤⌠⌡÷≈°∙·√ⁿ²■□";
+      string uiOrder =
+"0123456789" +
+"abcdefghijklmnopqrstuvwxyz" +
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ" +
+"()->" +
+"=︎<︎/︎ ︎";
 
         for (int i = 0; i < order.Length; i++)
             glyphLookup[order[i]] = i;
-
-        inventory[0] = new InventorySlot { item = ItemType.Wood, count = 8 };
-        inventory[1] = new InventorySlot { item = ItemType.Stone, count = 4 };
+        for (int i = 0; i < uiOrder.Length; i++)
+            uiGlyphLookup[uiOrder[i]] = i;
     }
 
     void Send(string msg)
@@ -200,6 +216,9 @@ public class Game1 : Game
         ItemType.WoodAxe => ('♠', new Color(180, 120, 60), "Wood Axe"),
         ItemType.StoneAxe => ('♠', new Color(150, 150, 150), "Stone Axe"),
         ItemType.CopperAxe => ('♠', new Color(184, 115, 51), "Copper Axe"),
+        ItemType.WoodShovel => ('♣', new Color(180, 120, 60), "Wood Shovel"),
+        ItemType.StoneShovel => ('♣', new Color(150, 150, 150), "Stone Shovel"),
+        ItemType.CopperShovel => ('♣', new Color(184, 115, 51), "Copper Shovel"),
         _ => ('?', Color.White, "Unknown")
     };
 
@@ -229,25 +248,25 @@ public class Game1 : Game
     {
         return (targetTile, equippedTool) switch
         {
-            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.WoodPickaxe) => 15,
-            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.StonePickaxe) => 15,
-            (TileType.Dirt or TileType.Grass or TileType.Sand or TileType.Plank or TileType.Wood or TileType.CraftingTable, ItemType.CopperPickaxe) => 15,
-            (TileType.Dirt or TileType.Grass or TileType.Sand, _) => 15,
 
-            (TileType.Stone, ItemType.WoodPickaxe) => 12,
-            (TileType.Stone, ItemType.StonePickaxe) => 6,
-            (TileType.Stone, ItemType.CopperPickaxe) => 5,
-            (TileType.Stone, _) => 20,
-            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.WoodAxe) => 12,
-            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.StoneAxe) => 6,
-            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.CopperAxe) => 5,
+            (TileType.Stone, ItemType.WoodPickaxe) => 120,
+            (TileType.Stone, ItemType.StonePickaxe) => 60,
+            (TileType.Stone, ItemType.CopperPickaxe) => 50,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.WoodAxe) => 120,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.StoneAxe) => 60,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, ItemType.CopperAxe) => 50,
 
-            (TileType.Copper or TileType.Iron, ItemType.StonePickaxe) => 6,
-            (TileType.Copper or TileType.Iron, ItemType.CopperPickaxe) => 4,
-            (TileType.Copper or TileType.Iron, _) => 20,
+            (TileType.Copper or TileType.Iron, ItemType.StonePickaxe) => 120,
+            (TileType.Copper or TileType.Iron, ItemType.CopperPickaxe) => 60,
+            (TileType.Dirt or TileType.Grass or TileType.Sand, ItemType.WoodShovel) => 120,
+            (TileType.Dirt or TileType.Grass or TileType.Sand, ItemType.StoneShovel) => 60,
+            (TileType.Dirt or TileType.Grass or TileType.Sand, ItemType.CopperShovel) => 50,
 
-
-            _ => 20,
+            (TileType.Dirt or TileType.Grass or TileType.Sand, _) => 70,
+            (TileType.Stone, _) => 180,
+            (TileType.Copper or TileType.Iron, _) => 240,
+            (TileType.Wood or TileType.CraftingTable or TileType.Plank, _) => 180,
+            _ => 180,
         };
     }
 
@@ -261,6 +280,19 @@ public class Game1 : Game
 
     void HandleCraftingInput(KeyboardState k, KeyboardState prev)
     {
+        const int recipesPerPage = 9;
+
+        if (k.IsKeyDown(Keys.OemOpenBrackets) && !prev.IsKeyDown(Keys.OemOpenBrackets))
+        {
+            if (craftingPage > 0) craftingPage--;
+        }
+        if (k.IsKeyDown(Keys.OemCloseBrackets) && !prev.IsKeyDown(Keys.OemCloseBrackets))
+        {
+            int totalRecipes = FullRecipes.Length;
+            int totalPages = (totalRecipes + recipesPerPage - 1) / recipesPerPage;
+            if (craftingPage < totalPages - 1) craftingPage++;
+        }
+
         Keys[] numKeys = { Keys.D1, Keys.D2, Keys.D3, Keys.D4, Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9 };
         for (int i = 0; i < numKeys.Length; i++)
         {
@@ -278,15 +310,23 @@ public class Game1 : Game
                     }
                 }
 
-                if (hasTable && i < FullRecipes.Length)
-                {
-                    Send($"CRAFT|{i}|{tx}|{ty}|{tz}");
-                    craftingError = "";
-                }
-                else if (!hasTable && i < BootstrapRecipes.Length)
+                if (!hasTable && i < BootstrapRecipes.Length)
                 {
                     Send($"CRAFT_BOOTSTRAP|{i}|{tx}|{ty}|{tz}");
                     craftingError = "";
+                }
+                else if (hasTable)
+                {
+                    int recipeIndex = craftingPage * recipesPerPage + i;
+                    if (recipeIndex < FullRecipes.Length)
+                    {
+                        Send($"CRAFT|{recipeIndex}|{tx}|{ty}|{tz}");
+                        craftingError = "";
+                    }
+                    else
+                    {
+                        craftingError = "recipe doesn't exist";
+                    }
                 }
                 else
                 {
@@ -549,7 +589,7 @@ public class Game1 : Game
                 DrawGlyphPx('□', tsx * 16, tsy * 16, new Color(255, 255, 255, 200));
         }
 
-        DrawString($"{me.x},{me.y},{viewZ}", 10, 10, new Color(150, 150, 150));
+        DrawUIString($"{me.x},{me.y},{viewZ}", 10, 10, new Color(150, 150, 150));
 
         if (mineTicksRemaining > 0 && players.TryGetValue(myId, out var mp))
         {
@@ -604,13 +644,13 @@ public class Game1 : Game
                 DrawGlyphPx(glyph, sx + (slotSize - 16) / 2, sy + (slotSize - 16) / 2, col);
 
                 string s = slot.count.ToString();
-                DrawString(s, sx + slotSize - s.Length * 9 - 2, sy + slotSize - 14,
+                DrawUIString(s, sx + slotSize - s.Length * 9 - 2, sy + slotSize - 14,
                     slot.count == INV_MAX ? Color.Yellow : Color.White, 0.75f);
 
                 // Draw durability for tools
                 if (slot.durability > 0 && (slot.item == ItemType.WoodPickaxe || slot.item == ItemType.StonePickaxe || slot.item == ItemType.CopperPickaxe))
                 {
-                    DrawString($"D:{slot.durability}", sx + 2, sy + slotSize - 14, 
+                    DrawUIString($"D:{slot.durability}", sx + 2, sy + slotSize - 14, 
                         slot.durability < 20 ? Color.Red : Color.Green, 0.5f);
                 }
             }
@@ -624,11 +664,11 @@ public class Game1 : Game
         string slot_name = sel_slot.count > 0
             ? $"{GetItemDisplay(sel_slot.item).name} x{sel_slot.count}"
             : "[Empty]";
-        DrawString($"{slot_name}  C=Craft  <>Layer  PgUp/PgDn=Climb  LMB=Place  RMB=Mine",
+        DrawUIString($"{slot_name}  C=Craft  <>Layer  PgUp/PgDn=Climb  LMB=Place  RMB=Mine",
             startX, startY - 20, new Color(220, 220, 220, 200), 1.0f);
     }
 
-    void DrawCraftingUI()
+   void DrawCraftingUI()
     {
         int panelW   = 320;
         int panelH   = 280;
@@ -641,7 +681,7 @@ public class Game1 : Game
         DrawRect(px, py, panelW, panelH, new Color(20, 20, 20, 220));
         DrawRectOutline(px, py, panelW, panelH, new Color(180, 180, 180));
 
-        DrawString("CRAFTING (C to close)", px + 8, py + 8, new Color(220, 180, 80), 1.0f);
+        DrawUIString("CRAFTING (C to close)", px + 8, py + 8, new Color(220, 180, 80), 1.0f);
 
         int listY = py + 32;
 
@@ -657,9 +697,11 @@ public class Game1 : Game
             }
         }
 
+        const int recipesPerPage = 9;
+
         if (!hasTable)
         {
-            DrawString("BOOTSTRAP (no table needed):", px + 8, listY, new Color(100, 200, 100), 0.75f);
+            DrawUIString("BOOTSTRAP (no table needed):", px + 8, listY, new Color(100, 200, 100), 0.75f);
             listY += 18;
             for (int ri = 0; ri < BootstrapRecipes.Length; ri++)
             {
@@ -673,24 +715,36 @@ public class Game1 : Game
                 {
                     if (!first) recipeStr += " + ";
                     if (cnt > 1) recipeStr += cnt.ToString();
-                    recipeStr += item.ToString()[0];
+                    recipeStr += GetItemDisplay(item).name;
                     first = false;
                 }
                 recipeStr += " → ";
                 if (recipe.outputCount > 1) recipeStr += recipe.outputCount.ToString();
-                recipeStr += recipe.output.ToString()[0];
-                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150), 0.75f);
+                recipeStr += GetItemDisplay(recipe.output).name;
+                DrawUIString(recipeStr, px + 8, listY, new Color(150, 150, 150), 0.75f);
                 listY += 14;
             }
         }
         else
         {
-            DrawString("RECIPES:", px + 8, listY, new Color(200, 200, 100), 0.75f);
+            int totalRecipes = FullRecipes.Length;
+            int totalPages = (totalRecipes + recipesPerPage - 1) / recipesPerPage; // ceiling division
+            
+            // Clamp craftingPage to valid range
+            if (craftingPage >= totalPages) craftingPage = totalPages - 1;
+            if (craftingPage < 0) craftingPage = 0;
+
+            int pageStart = craftingPage * recipesPerPage;
+            int pageEnd = Math.Min(pageStart + recipesPerPage, totalRecipes);
+
+            DrawUIString($"RECIPES: Page {craftingPage + 1}/{totalPages}  [/]=Pages", px + 8, listY, new Color(200, 200, 100), 0.75f);
             listY += 18;
-            for (int ri = 0; ri < FullRecipes.Length && ri < 9; ri++)
+
+            for (int ri = pageStart; ri < pageEnd; ri++)
             {
                 var recipe = FullRecipes[ri];
-                string recipeStr = $"{ri + 1}:  ";
+                int displayNum = (ri - pageStart) + 1;
+                string recipeStr = $"{displayNum}:  ";
                 var inputCounts = new Dictionary<ItemType, int>();
                 foreach (var inp in recipe.inputs)
                     inputCounts[inp] = inputCounts.ContainsKey(inp) ? inputCounts[inp] + 1 : 1;
@@ -699,20 +753,20 @@ public class Game1 : Game
                 {
                     if (!first) recipeStr += " + ";
                     if (cnt > 1) recipeStr += cnt.ToString();
-                    recipeStr += item.ToString()[0];
+                    recipeStr += GetItemDisplay(item).name;
                     first = false;
                 }
                 recipeStr += " → ";
                 if (recipe.outputCount > 1) recipeStr += recipe.outputCount.ToString();
-                recipeStr += recipe.output.ToString()[0];
-                DrawString(recipeStr, px + 8, listY, new Color(150, 150, 150), 0.75f);
+                recipeStr += GetItemDisplay(recipe.output).name;
+                DrawUIString(recipeStr, px + 8, listY, new Color(150, 150, 150), 0.75f);
                 listY += 14;
             }
         }
 
         if (!string.IsNullOrEmpty(craftingError))
         {
-            DrawString(craftingError, px + 8, py + panelH - 24, Color.Red, 0.75f);
+            DrawUIString(craftingError, px + 8, py + panelH - 24, Color.Red, 0.75f);
         }
     }
 
@@ -727,18 +781,66 @@ public class Game1 : Game
         DrawRect(x + w - 1, y,         1, h, col);
     }
 
-    void DrawString(string s, int px, int py, Color col, float scale = 1.25f)
+    void DrawString(string s, int px, int py, Color col, float scale = 1f)
     {
-        for (int i = 0; i < s.Length; i++)
-            DrawGlyphPx(s[i], px + (int)(i * 8 * scale), py, col, scale);
-    }
+        // Keep scale stable to avoid shimmer/blur
+        scale = MathF.Round(scale * 2f) / 2f;
 
-    void DrawGlyphPx(char c, int px, int py, Color col, float scale = 1f)
+        int advance = (int)(10 * scale); // tighter than 16px = more readable density
+
+        // Shadow pass (improves readability massively)
+        Color shadow = new Color(0, 0, 0, 180);
+
+        for (int i = 0; i < s.Length; i++)
+        {
+            int x = px + i * advance;
+            int y = py;
+
+            DrawGlyphPx(s[i], x + 1, y + 1, shadow, scale);
+        }
+
+        // Main text pass
+        for (int i = 0; i < s.Length; i++)
+        {
+            int x = px + i * advance;
+            int y = py;
+
+            DrawGlyphPx(s[i], x, y, col, scale);
+        }
+    }
+    void DrawUIString(string s, int px, int py, Color col, float scale = 1f)
     {
-        int idx  = (c < glyphLookup.Length) ? glyphLookup[c] : 0;
-        int gx   = idx % 64;
-        int gy   = idx / 64;
-        spriteBatch.Draw(font,
+        scale = MathF.Round(scale * 2f) / 2f;
+
+        int advance = (int)(9 * scale);
+
+        Color shadow = new Color(0, 0, 0, 180);
+
+        for (int i = 0; i < s.Length; i++)
+        {
+            int x = px + i * advance;
+            int y = py;
+
+            DrawUIGlyph(s[i], x + 1, y + 1, shadow, scale);
+        }
+
+        for (int i = 0; i < s.Length; i++)
+        {
+            int x = px + i * advance;
+            int y = py;
+
+            DrawUIGlyph(s[i], x, y, col, scale);
+        }
+    }
+    void DrawUIGlyph(char c, int px, int py, Color col, float scale = 1f)
+    {
+        int idx = (c < uiGlyphLookup.Length) ? uiGlyphLookup[c] : 0;
+
+        int gx = idx % 32;
+        int gy = idx / 32;
+
+        spriteBatch.Draw(
+            uiFont,
             new Vector2(px, py),
             new Rectangle(gx * 16, gy * 16, 16, 16),
             col,
@@ -746,6 +848,32 @@ public class Game1 : Game
             Vector2.Zero,
             scale,
             SpriteEffects.None,
-            0f);
+            0f
+        );
     }
+
+    void DrawGlyphPx(char c, int px, int py, Color col, float scale = 1f)
+    {
+        int idx = (c < glyphLookup.Length) ? glyphLookup[c] : 0;
+
+        int gx = idx & 63;   // faster than %
+        int gy = idx >> 6;   // faster than /
+
+        // Quantise position to reduce shimmer/blurring at non-integer scales
+        float fx = MathF.Round(px * scale);
+        float fy = MathF.Round(py * scale);
+
+        spriteBatch.Draw(
+            font,
+            new Vector2(fx, fy),
+            new Rectangle(gx * 16, gy * 16, 16, 16),
+            col,
+            0f,
+            Vector2.Zero,
+            scale,
+            SpriteEffects.None,
+            0f
+        );
+    }
+
 }

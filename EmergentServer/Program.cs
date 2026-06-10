@@ -40,6 +40,9 @@ enum ItemType
     WoodAxe = 16,
     StoneAxe = 17,
     CopperAxe = 18,
+    WoodShovel = 19,
+    StoneShovel = 20,
+    CopperShovel = 21,
 }
 
 struct Tile
@@ -91,6 +94,9 @@ class Program
         ItemType.WoodAxe => 80,
         ItemType.StoneAxe => 170,
         ItemType.CopperAxe => 400,
+        ItemType.WoodShovel => 80,
+        ItemType.StoneShovel => 170,
+        ItemType.CopperShovel => 400,
         _ => -1,
     };
 
@@ -116,7 +122,11 @@ class Program
         new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Stick, ItemType.Stick }, output = ItemType.WoodAxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stick, ItemType.Stick }, output = ItemType.StoneAxe, outputCount = 1 },
         new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Stick, ItemType.Stick }, output = ItemType.CopperAxe, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Plank, ItemType.Plank, ItemType.Stick }, output = ItemType.WoodShovel, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Stone, ItemType.Stone, ItemType.Stick }, output = ItemType.StoneShovel, outputCount = 1 },
+        new Recipe { inputs = new[] { ItemType.Copper, ItemType.Copper, ItemType.Stick }, output = ItemType.CopperShovel, outputCount = 1 },
     };
+
 
     static void Main()
     {
@@ -143,7 +153,7 @@ class Program
     {
         // Initialize rivers on startup
         var riverRandom = new Random(1);
-        int riverCount = 12;
+        int riverCount = 120;
         for (int ri = 0; ri < riverCount; ri++)
         {
             int edge = riverRandom.Next(4);
@@ -167,7 +177,7 @@ class Program
                     if (ox != 0 && oy != 0) continue;
                     int tx = rx + ox, ty = ry + oy;
                     if (tx >= 0 && ty >= 0 && tx < W && ty < H)
-                        world[tx, ty, SURFACE_Z].type = TileType.Water;
+                        world[tx, ty, SURFACE_Z].type = TileType.Sand;
                 }
 
                 for (int ox = -2; ox <= 2; ox++)
@@ -177,7 +187,7 @@ class Program
                     if (ox != 0 && oy != 0) continue;
                     int tx = rx + ox, ty = ry + oy;
                     if (tx >= 0 && ty >= 0 && tx < W && ty < H && world[tx, ty, SURFACE_Z].type != TileType.Air)
-                        world[tx, ty, SURFACE_Z].type = TileType.Sand;
+                        world[tx, ty, SURFACE_Z].type = TileType.Water;
                 }
 
                 rx += (int)Math.Round(Math.Cos(heading));
@@ -193,7 +203,7 @@ class Program
         if (x < 0 || y < 0 || x >= W || y >= H) return;
 
         // Per-(x,y) deterministic random so world is reproducible
-        int seed = unchecked((x * 73856093) ^ (y * 19349663) ^ 1);
+        int seed = unchecked((x * 1283790) ^ (y * 162347) ^ 1);
         var r = new Random(seed);
 
         // stone/ore layers up to the surface
@@ -202,13 +212,13 @@ class Program
             double random = r.NextDouble();
             if (z < 20)
             {
-                if (random < 0.025) world[x, y, z].type = TileType.Iron;
-                else if (random < 0.075) world[x, y, z].type = TileType.Copper;
+                if (random < 0.0025) world[x, y, z].type = TileType.Iron;
+                else if (random < 0.0075) world[x, y, z].type = TileType.Copper;
                 else world[x, y, z].type = TileType.Stone;
             }
             else if (z < 30)
             {
-                if (random < 0.01) {world[x, y, z].type = TileType.Copper;}
+                if (random < 0.0005) {world[x, y, z].type = TileType.Copper;}
                 else world[x, y, z].type = TileType.Stone;
             }
             else
@@ -221,10 +231,10 @@ class Program
 
         // surface
         double rand = r.NextDouble();
-        if (rand < 0.1) world[x, y, SURFACE_Z].type = TileType.Wood;
-        else if (rand < 0.15) world[x, y, SURFACE_Z].type = TileType.Dirt;
+        if (world[x,y,SURFACE_Z].type == TileType.Water || world[x,y,SURFACE_Z].type == TileType.Sand) return;
+        if (rand < 0.02) world[x, y, SURFACE_Z].type = TileType.Wood;
+        else if (rand < 0.05) world[x, y, SURFACE_Z].type = TileType.Dirt;
         else world[x, y, SURFACE_Z].type = TileType.Grass;
-
         // above surface
         for (int z = SURFACE_Z + 1; z < ZL; z++)
             world[x, y, z].type = TileType.Air;
@@ -246,9 +256,6 @@ class Program
             Y      = 500,
             Z      = SURFACE_Z
         };
-
-        p.Inventory[0] = new InventorySlot { item = ItemType.Wood, count = 8, durability = -1 };
-        p.Inventory[1] = new InventorySlot { item = ItemType.Stone, count = 4, durability = -1 };
 
         lock (lockObj) players.Add(p);
 
@@ -391,17 +398,17 @@ class Program
         ItemType mined = TileToItem(current.type);
         GiveItem(p, mined, 1, -1);
 
-        // Handle tool durability
+        // Handle tool durability (server-controlled per-tool values)
         if (slot >= 0 && p.Inventory[slot].count > 0)
         {
-            if (p.Inventory[slot].item == ItemType.WoodPickaxe ||
-                p.Inventory[slot].item == ItemType.StonePickaxe ||
-                p.Inventory[slot].item == ItemType.CopperPickaxe)
+            int toolDur = GetToolDurability(p.Inventory[slot].item);
+            if (toolDur > 0)
             {
                 p.Inventory[slot].durability--;
                 if (p.Inventory[slot].durability <= 0)
                 {
                     p.Inventory[slot].count = 0;
+                    p.Inventory[slot].durability = -1;
                     Console.WriteLine($"Player {p.Id}'s tool broke!");
                 }
             }
@@ -445,8 +452,41 @@ class Program
         foreach (var other in players)
             if (other.X == x && other.Y == y && other.Z == z) return;
 
+        // Ensure the player actually has the item to place (server-side authoritative)
+        ItemType needed = (ItemType)tileInt;
+        int slotIdx = -1;
+        for (int i = 0; i < 10; i++)
+        {
+            if (p.Inventory[i].count > 0 && p.Inventory[i].item == needed)
+            {
+                slotIdx = i;
+                break;
+            }
+        }
+
+        if (slotIdx < 0)
+        {
+            // Player doesn't have the item - ignore the place request
+            return;
+        }
+
+        // Consume one from the player's inventory slot
+        p.Inventory[slotIdx].count--;
+        if (p.Inventory[slotIdx].count <= 0)
+        {
+            p.Inventory[slotIdx].count = 0;
+            p.Inventory[slotIdx].durability = -1;
+        }
+
+        // Place the tile and broadcast
         world[x, y, z].type = tileType;
         BroadcastTile(x, y, z, tileInt);
+
+        // Send updated inventory for all slots to keep client in sync
+        for (int i = 0; i < 10; i++)
+        {
+            Send(p.Stream, $"GIVE|{(int)p.Inventory[i].item}|{p.Inventory[i].count}|{p.Inventory[i].durability}\n");
+        }
 
         Console.WriteLine($"Player {p.Id} placed {tileType} at ({x},{y},{z})");
     }
